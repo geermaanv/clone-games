@@ -1,14 +1,16 @@
-# TETRIS — Tengen / Atari (NES / Family Game, 1989) para Android
+# Games Clone (Android / Pixel 8)
 
-Clon nativo en **Kotlin + Jetpack Compose** del clásico **Tetris de Tengen (1989)** optimizado para **Google Pixel 8** (100% offline).
+Colección de clones fieles de clásicos en **Kotlin + Jetpack Compose** (100% nativos y offline), compilados automáticamente en GitHub Actions.
 
 ## Descargar e instalar en Pixel 8
-1. Entrá a **[Releases](https://github.com/geermaanv/tengen-tetris/releases/latest)** desde tu Pixel 8.
-2. Descargá **`tengen-tetris-1989.apk`** y tocalo para instalarlo.
+Entrá desde tu Pixel 8 a **[Releases](https://github.com/geermaanv/games-clone/releases/latest)** y descargá el APK que quieras instalar:
 
-## Características fieles a Tengen (1989)
-- Tablero `10×20`, sistema de rotación Atari/Tengen con *wall-kick* clásico de 1 casilla a la izquierda.
-- Sin Ghost Piece, sin Hard Drop y sin Hold (reglas originales 1989).
-- Subida de nivel cada 30 líneas, selector de **Level (0–15)**, **Handicap (0–5)** y **Next (ON/OFF)** alternable con `SELECT`.
-- Sintetizador nativo `AudioTrack` estilo NES 2A03 con los 4 temas rusos (**Bradinsky**, **Kalinka**, **Troika** y **Loginska**) + SFX 8-bit.
-- Controles multitouch estilo Family Game / NES con vibración háptica y modo CRT opcional.
+1. **`tengen-tetris-1989.apk`** — **Tetris de Tengen / Atari (NES / Family Game, 1989)**
+   - Tablero `10×20`, rotación Atari/Tengen con *wall-kick* de 1 casilla a la izquierda, sin Ghost Piece / Hard Drop / Hold.
+   - Subida de nivel cada 30 líneas, Level (0–15), Handicap (0–5), Next (ON/OFF con `SELECT`).
+   - Sintetizador nativo `AudioTrack` estilo NES 2A03 con **Bradinsky**, **Kalinka**, **Troika** y **Loginska**.
+
+2. **`threes-clone.apk`** — **Threes! (2014)**
+   - Deslizamiento interactivo 1:1 (*peek-and-slide*) de a 1 casilla con vista previa en vivo antes de soltar.
+   - Reglas exactas: `1 + 2 = 3`, luego `3 + 3 = 6`, `6 + 6 = 12`… con mazo balanceado de 12 cartas y cartas bonus (`+`) a partir de 48.
+   - Fórmula de puntaje oficial ($3^{k+1}$), guardado automático de partida, vibración háptica y sintetizador cálido tipo marimba/Rhodes.

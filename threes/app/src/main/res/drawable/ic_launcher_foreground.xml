@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Blue 1 card (top-left) -->
+    <path android:fillColor="#48A4DC" android:pathData="M24,26h26v28h-26z" />
+    <path android:fillColor="#66CCFF" android:pathData="M24,24h26v25h-26z" />
+    <!-- Red 2 card (top-right) -->
+    <path android:fillColor="#D94662" android:pathData="M58,26h26v28h-26z" />
+    <path android:fillColor="#FF6680" android:pathData="M58,24h26v25h-26z" />
+    <!-- White 3 card (bottom-center) -->
+    <path android:fillColor="#CCC6BC" android:pathData="M34,58h40v28h-40z" />
+    <path android:fillColor="#FFFFFF" android:pathData="M34,56h40v25h-40z" />
+    <!-- Stylized "3" bar accent -->
+    <path android:fillColor="#2D2D34" android:pathData="M48,62h12v3h-12zM57,65h3v10h-3zM50,67h7v3h-7zM48,72h12v3h-12z" />
+</vector>
