@@ -1,9 +1,9 @@
-# Games Clone (Android / Pixel 8)
+# Clone Games (Android / Pixel 8)
 
 Colección de clones fieles de clásicos en **Kotlin + Jetpack Compose** (100% nativos y offline), compilados automáticamente en GitHub Actions.
 
 ## Descargar e instalar en Pixel 8
-Entrá desde tu Pixel 8 a **[Releases](https://github.com/geermaanv/games-clone/releases/latest)** y descargá el APK que quieras instalar:
+Entrá desde tu Pixel 8 a **[Releases](https://github.com/geermaanv/clone-games/releases/latest)** y descargá el APK que quieras instalar:
 
 1. **`tengen-tetris-1989.apk`** — **Tetris de Tengen / Atari (NES / Family Game, 1989)**
    - Tablero `10×20`, rotación Atari/Tengen con *wall-kick* de 1 casilla a la izquierda, sin Ghost Piece / Hard Drop / Hold.
