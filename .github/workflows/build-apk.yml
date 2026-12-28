@@ -35,11 +35,26 @@ jobs:
         working-directory: threes
         run: gradle assembleDebug --stacktrace
 
+      - name: Build inglish APK
+        working-directory: inglish
+        env:
+          KEYSTORE_BASE64: ${{ secrets.INGLISH_KEYSTORE_BASE64 }}
+          INGLISH_KEYSTORE_PASSWORD: ${{ secrets.INGLISH_KEYSTORE_PASSWORD }}
+        run: |
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/inglish.keystore"
+            export INGLISH_KEYSTORE_FILE="$RUNNER_TEMP/inglish.keystore"
+          else
+            echo "::warning::Sin INGLISH_KEYSTORE_BASE64: la firma cambia en cada build y hay que reinstalar la app"
+          fi
+          gradle testDebugUnitTest assembleDebug --stacktrace
+
       - name: Collect APKs
         run: |
           mkdir -p dist
           cp tengen-tetris/app/build/outputs/apk/debug/app-debug.apk dist/tengen-tetris-1989.apk
           cp threes/app/build/outputs/apk/debug/app-debug.apk dist/threes-clone.apk
+          cp inglish/app/build/outputs/apk/debug/app-debug.apk dist/inglish.apk
 
       - name: Upload APK artifacts
         uses: actions/upload-artifact@v4
@@ -57,7 +72,12 @@ jobs:
 
             - **`tengen-tetris-1989.apk`** — Tetris de Tengen / Atari (NES / Family Game, 1989)
             - **`threes-clone.apk`** — Threes! (edición móvil táctil con *peek-and-slide*, mazo de 12 cartas y cartas bonus)
+
+            Además:
+
+            - **`inglish.apk`** — Práctica oral de inglés B1 → B2 (requiere internet y API key propia de Gemini)
           files: |
             dist/tengen-tetris-1989.apk
             dist/threes-clone.apk
+            dist/inglish.apk
           make_latest: true
