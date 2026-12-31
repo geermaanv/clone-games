@@ -84,7 +84,7 @@ private fun Meadow(content: @Composable ColumnScope.() -> Unit) = Box(Modifier.f
     )
 }
 
-private enum class Icon { MUSIC, SOUND, LEARN, RESTART }
+private enum class Icon { MUSIC, SOUND, LEARN, RESTART, UNDO }
 
 /** Botón redondo gris del original. `on` = false lo dibuja tachado. */
 @Composable
@@ -117,6 +117,11 @@ private fun RoundButton(icon: Icon, description: String, on: Boolean = true, onC
             if (on) for (q in listOf(2.6f, 4.8f)) drawArc(Color.White, -45f, 90f, false, at(-q + 0.6f, -q), Size(2 * q * u, 2 * q * u), style = Stroke(1.2f * u, cap = StrokeCap.Round))
         }
         Icon.LEARN -> { line(-4.5f, 4.5f, -4.5f, 1f, 2.2f); line(-1.4f, 4.5f, -1.4f, -1.4f, 2.2f); line(1.7f, 4.5f, 1.7f, 0.2f, 2.2f); line(4.8f, 4.5f, 4.8f, -4.6f, 2.2f) }
+        Icon.UNDO -> {
+            drawArc(Color.White, -90f, 180f, false, at(-3.2f, -3f), Size(7.6f * u, 7.4f * u), style = Stroke(1.7f * u, cap = StrokeCap.Round))
+            line(-4.6f, -3f, 0.6f, -3f); line(-3f, 4.4f, 0.6f, 4.4f)
+            line(-4.6f, -3f, -2f, -5.6f); line(-4.6f, -3f, -2f, -0.4f)
+        }
         Icon.RESTART -> {
             drawArc(Color.White, -40f, 290f, false, at(-4.4f, -4.4f), Size(8.8f * u, 8.8f * u), style = Stroke(1.6f * u, cap = StrokeCap.Round))
             line(3.6f, -2.8f, 4.4f, -6f); line(3.6f, -2.8f, 0.6f, -3.4f)
@@ -159,7 +164,7 @@ private val smallBoard = Modifier.fillMaxWidth(0.8f)
 @Composable
 fun PlayScreen(
     play: Play?, warning: Verdict?, warnings: Boolean, music: Boolean, sound: Boolean,
-    onMove: (Dir) -> Unit, onNew: () -> Unit, onProgress: () -> Unit, onReview: (Long) -> Unit,
+    onMove: (Dir) -> Unit, onUndo: () -> Unit, onNew: () -> Unit, onProgress: () -> Unit, onReview: (Long) -> Unit,
     onWarnings: () -> Unit, onMusic: () -> Unit, onSound: () -> Unit,
 ) = BoxWithConstraints(Modifier.fillMaxSize()) {
     var confirm by remember(play?.game?.id) { mutableStateOf(false) }
@@ -169,7 +174,10 @@ fun PlayScreen(
 
     Row(Modifier.fillMaxWidth().safeDrawingPadding().padding(horizontal = 4.dp), Arrangement.SpaceBetween) {
         Column {
-            RoundButton(Icon.LEARN, "Aprender", onClick = onProgress)
+            Row {
+                RoundButton(Icon.LEARN, "Aprender", onClick = onProgress)
+                if (play != null && play.game.moves > 0) RoundButton(Icon.UNDO, "Deshacer jugada", onClick = onUndo)
+            }
             RoundButton(Icon.RESTART, "Partida nueva") { if (play?.over == true) onNew() else confirm = true }
         }
         Column {
@@ -180,7 +188,7 @@ fun PlayScreen(
     if (play == null) return@BoxWithConstraints
     // Cierre como en el original: aviso, cartas grises, puntaje que cuenta y recién después los botones.
     val end = remember(play.game.id) { Animatable(0f) }
-    LaunchedEffect(play.over) { if (play.over) end.animateTo(END_MS, tween(END_MS.toInt(), easing = LinearEasing)) }
+    LaunchedEffect(play.over) { if (!play.over) end.snapTo(0f) else end.animateTo(END_MS, tween(END_MS.toInt(), easing = LinearEasing)) }
     val graded = play.over && end.value > 900
     if (play.over) {
         val counted = (play.game.score * ((end.value - 900) / 900).coerceIn(0f, 1f)).toInt()
@@ -219,7 +227,10 @@ fun PlayScreen(
                         fontWeight = FontWeight.Bold, color = PlayedColor,
                     )
                     warning.detail?.let { Text(it) }
-                    TextButton(onWarnings) { Text("No avisar mientras juego") }
+                    Row {
+                        TextButton(onUndo) { Text("Deshacer y probar otra", fontWeight = FontWeight.Bold) }
+                        TextButton(onWarnings) { Text("No avisar") }
+                    }
                 }
                 !warnings -> Chip("Avisarme los errores graves", onWarnings)
             }
@@ -234,6 +245,7 @@ fun PlayScreen(
             Text("PUNTAJE - ${numbers.format(play.game.score)}", color = Color.White, fontFamily = Dosis, fontSize = 34.sp)
             Big("Ver mis errores") { onReview(play.game.id) }
             Big("Jugar de nuevo", Color(0xFFE95570), onNew)
+            Big("Deshacer última jugada", Color(0xFF5F6B52), onUndo)
         }
     }
 }
@@ -294,7 +306,7 @@ fun ProgressScreen(
                         }
                         Column(horizontalAlignment = Alignment.End) {
                             Text("${game.precision ?: "–"}% buenas")
-                            Text("${game.blunders} graves · ${game.mistakes} leves", style = MaterialTheme.typography.bodySmall)
+                            Text("${game.blunders} graves · ${game.mistakes} leves" + if (game.undone > 0) " · ${game.undone} deshechas" else "", style = MaterialTheme.typography.bodySmall)
                         }
                     }
                 }

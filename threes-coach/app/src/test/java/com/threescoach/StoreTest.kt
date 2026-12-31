@@ -54,6 +54,26 @@ class StoreTest {
     }
 
     @Test
+    fun undoRestoresTheBoardAndKeepsTheMistake() {
+        val game = store.newGame(start, 0)
+        val other = Rules.decode("0012000000000000")
+        play(game, 1, start, verdict(100f, 99f, null))
+        play(game, 2, other, verdict(100f, 70f, Reason.PAIRS))
+        assertEquals(Rules.encode(other), store.undo(game.id)!!.board)
+        val back = store.game(game.id)!!
+        assertEquals(Rules.encode(other), back.board)
+        assertEquals(listOf(1, 1, 1), listOf(back.moves, back.undone, back.blunders))
+        play(game, 2, other, verdict(100f, 100f, null))
+        assertEquals(listOf(1, 2), store.moves(game.id).map { it.number })
+        assertEquals(1, store.habits().single().count)
+        assertEquals(1, store.toPractice().size)
+        assertEquals(0, store.record(exceptGame = -1))
+        repeat(2) { store.undo(game.id) }
+        assertNull(store.undo(game.id))
+        assertEquals(Rules.encode(start), store.game(game.id)!!.board)
+    }
+
+    @Test
     fun findsTheDirectionThePlayerMisses() {
         val game = store.newGame(start, 0)
         repeat(7) { play(game, it + 1, start, verdict(100f, 70f, Reason.PAIRS)) }
@@ -81,6 +101,6 @@ class StoreTest {
 
         val csv = StringWriter().also(store::exportCsv).toString().lines()
         assertEquals(5, csv.size)
-        assertTrue(csv[1].contains("derecha,izquierda,30,30,No preparás la próxima unión,3"))
+        assertTrue(csv[1].contains("derecha,izquierda,30,30,No preparás la próxima unión,3,no"))
     }
 }

@@ -44,6 +44,16 @@ class FlowTest {
         assertArrayEquals(left.board, vm.play!!.board)
 
         while (!vm.play!!.over) vm.playOne()
+
+        // Deshacer con la partida terminada, y repetir la jugada: entra la misma carta en el mismo lugar.
+        val finished = vm.play!!
+        val lastDir = finished.step!!.dir
+        vm.undo()
+        waitFor("jugada deshecha") { !vm.play!!.over }
+        assertArrayEquals(finished.step!!.before, vm.play!!.board)
+        assertEquals(finished.game.moves - 1, vm.play!!.game.moves)
+        waitFor("deshacer listo") { vm.move(lastDir) != null }
+        assertArrayEquals(finished.board, vm.play!!.board)
         val end = vm.play!!
         waitFor("análisis completo") { store.moves(end.game.id).let { m -> m.size == end.game.moves && m.all { it.best != null } } }
         // Cada tablero guardado se obtiene del anterior con la jugada y la carta registradas.
@@ -67,6 +77,7 @@ class FlowTest {
         vm.answer(move.best!!)
         waitFor("respuesta") { vm.practice!!.verdict != null }
         assertEquals(Severity.GOOD, vm.practice!!.verdict!!.severity)
+        assertEquals(1, store.undone(end.game.id).size)
         assertTrue(store.toPractice(1000).none { it.board == move.board })
 
         vm.newGame()

@@ -27,7 +27,7 @@ class MainActivity : ComponentActivity() {
                 BackHandler(vm.screen != Screen.Play) { vm.back() }
                 when (vm.screen) {
                     Screen.Play -> PlayScreen(
-                        vm.play, vm.warning, vm.warnings, vm.music, vm.sound, ::move, vm::newGame, vm::openProgress, vm::openReplay,
+                        vm.play, vm.warning, vm.warnings, vm.music, vm.sound, ::move, vm::undo, vm::newGame, vm::openProgress, vm::openReplay,
                         vm::toggleWarnings, vm::toggleMusic, vm::toggleSound,
                     )
                     Screen.Progress -> vm.progress?.let {

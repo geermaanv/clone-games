@@ -26,8 +26,12 @@ sealed interface Screen {
 class Step(val before: IntArray, val dir: Dir, val cell: Int, val serial: Int)
 
 data class Play(
-    val game: Game, val board: IntArray, val step: Step? = null, val over: Boolean = false, val highScore: Int = 0,
-)
+    val game: Game, val board: IntArray, val step: Step? = null, val over: Boolean = false,
+    /** Mejor puntaje de las otras partidas. */
+    val record: Int = 0,
+) {
+    val highScore get() = if (game.undone > 0) record else maxOf(record, game.score)
+}
 
 data class Replay(val game: Game, val moves: List<Move>, val index: Int) {
     val move get() = moves[index]
@@ -70,14 +74,19 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
 
     private val dealer = Dealer()
     private var serial = 0
+    /** Jugadas deshechas de esta partida: al repetir la posición entra la misma carta, para que deshacer no sea otro sorteo. */
+    private val seen = ArrayList<Move>()
+    private var undoing = false
 
     init {
         launchWork {
             val open = store.openGame()
-            val high = store.highScore()
+            val record = open?.let { store.record(it.id) } ?: 0
+            val undone = open?.let { store.undone(it.id) }.orEmpty()
             withContext(Dispatchers.Main) {
                 if (open != null) {
-                    play = Play(open, Rules.decode(open.board), highScore = high)
+                    seen += undone
+                    play = Play(open, Rules.decode(open.board), record = record)
                 }
             }
             if (open == null) startGame()
@@ -91,10 +100,11 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     private suspend fun startGame() {
         val board = dealer.deal()
         val game = store.newGame(board, System.currentTimeMillis())
-        val high = store.highScore()
+        val record = store.record(game.id)
         withContext(Dispatchers.Main) {
             warning = null
-            play = Play(game, board, highScore = high)
+            seen.clear()
+            play = Play(game, board, record = record)
             screen = Screen.Play
         }
     }
@@ -112,16 +122,18 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     fun move(dir: Dir): Int? {
         val now = play ?: return null
         val slide = Rules.slide(now.board, dir)
-        if (now.over || !slide.possible) return null
-        val card = dealer.next(now.board)
-        val cell = dealer.entry(slide, dir)
+        if (now.over || undoing || !slide.possible) return null
+        val before = Rules.encode(now.board)
+        val known = seen.filter { it.board == before }
+        val card = known.firstOrNull()?.card ?: dealer.next(now.board)
+        val cell = known.firstOrNull { it.dir == dir }?.cell ?: dealer.entry(slide, dir)
         val board = slide.board.copyOf().also { it[cell] = card }
         val number = now.game.moves + 1
         val over = Rules.over(board)
         warning = null
         play = now.copy(
             game = now.game.copy(moves = number, score = Rules.score(board)), board = board,
-            step = Step(now.board, dir, cell, ++serial), over = over, highScore = maxOf(now.highScore, Rules.score(board)),
+            step = Step(now.board, dir, cell, ++serial), over = over,
         )
         launchWork {
             val id = store.addMove(now.game.id, number, now.board, dir, cell, card, board)
@@ -133,6 +145,25 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
             }
         }
         return slide.merges.maxOfOrNull { slide.board[it] } ?: 0
+    }
+
+    /** Vuelve una jugada atrás. Se puede repetir hasta el comienzo, también con la partida terminada. */
+    fun undo() {
+        val now = play ?: return
+        if (undoing || now.game.moves == 0) return
+        undoing = true
+        warning = null
+        launchWork {
+            val last = store.undo(now.game.id)
+            val game = store.game(now.game.id)
+            withContext(Dispatchers.Main) {
+                if (last != null && game != null) {
+                    seen += last
+                    play = Play(game, Rules.decode(last.board), record = now.record)
+                }
+                undoing = false
+            }
+        }
     }
 
     fun toggleWarnings() {

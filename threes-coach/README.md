@@ -6,7 +6,8 @@ que registra cada jugada y muestra qué errores te cuestan más.
 ## Qué hace
 
 - **Jugar:** deslizar con vista previa bajo el dedo. Si una jugada es un error grave, avisa debajo del tablero sin
-  interrumpir (se puede apagar). La partida se retoma si se cierra la app.
+  interrumpir (se puede apagar). Se puede deshacer hasta el comienzo: el error queda registrado, al
+  repetir entra la misma carta y la partida no cuenta para el récord. La partida se retoma si se cierra la app.
 - **Aprender:** hábitos ordenados por puntos perdidos en las últimas 10 partidas, con la regla que corrige el primero.
   También avisa si hay una dirección que casi no usás y que era la mejor en muchos errores.
 - **Repasar:** cada partida jugada a jugada, con tu flecha, la recomendada, el costo y el motivo.
