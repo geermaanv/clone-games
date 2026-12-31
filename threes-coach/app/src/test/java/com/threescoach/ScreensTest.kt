@@ -30,7 +30,7 @@ class ScreensTest {
     private val middle = "2023004226113431"
     private val ended = "2413325442425653"
     private val detail = "El 24 deja la esquina."
-    private val move = Move(1, 1, 37, middle, Dir.RIGHT, 0, 1, Dir.LEFT, 2140f, 0.18f, Reason.CORNER, detail)
+    private val move = Move(1, 1, 37, middle, Dir.RIGHT, 0, 1, Dir.LEFT, 2140f, 0.23f, Reason.CORNER, detail)
     private fun game(id: Long, score: Int) = Game(id, 1_790_000_000_000 + id * 600_000, ended, "", score, true, 84, 61, 14, 9)
 
     /** Guarda la captura en build/screenshots para revisarla a ojo. */
@@ -52,7 +52,7 @@ class ScreensTest {
     @Test
     fun playSwipeAndWarning() {
         val moves = ArrayList<Dir>()
-        val warning = Verdict(listOf(12000f, 9860f, null, null), Dir.LEFT, Dir.RIGHT, Reason.CORNER, detail)
+        val warning = Verdict(listOf(12000f, 9240f, null, null), Dir.LEFT, Dir.RIGHT, Reason.CORNER, detail)
         show("play") {
             PlayScreen(Play(game(1, 0), Rules.decode(middle)), warning, true, true, { moves += it }, {}, {}, {}, {}, {})
         }
@@ -72,7 +72,7 @@ class ScreensTest {
 
     @Test
     fun progress() = show("progress") {
-        val habits = listOf(Habit(Reason.CORNER, 23, 41), Habit(Reason.PAIRS, 31, 33), Habit(Reason.TRAPPED, 9, 26))
+        val habits = listOf(Habit(Reason.CORNER, 23, 41), Habit(Reason.PAIRS, 31, 33), Habit(Reason.ENTRY, 9, 26))
         ProgressScreen(Progress((12L downTo 1).map { game(it, 207 + it.toInt() * 40) }, habits, 10), null, {}, {}, {}, {})
     }
 

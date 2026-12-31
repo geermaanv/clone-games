@@ -49,13 +49,13 @@ class StoreTest {
         val game = store.newGame(start, Deck(), 0)
         val other = Rules.decode("0012000000000000")
         play(game, 1, start, verdict(100f, 70f, Reason.CORNER))
-        play(game, 2, other, verdict(100f, 93f, Reason.SPACE))
+        play(game, 2, other, verdict(100f, 85f, Reason.SPACE))
         play(game, 3, start, verdict(100f, 99f, null))
         val summary = store.game(game.id)!!
         assertEquals(listOf(1, 1, 1), listOf(summary.good, summary.mistakes, summary.blunders))
         assertEquals(33, summary.precision)
         assertEquals(listOf(Reason.CORNER, Reason.SPACE), store.habits().map { it.reason })
-        assertEquals(listOf(81, 18), store.habits().map { it.share })
+        assertEquals(listOf(66, 33), store.habits().map { it.share })
 
         assertEquals(listOf(Rules.encode(start), Rules.encode(other)), store.toPractice().map { it.board })
         store.solved(Rules.encode(start))

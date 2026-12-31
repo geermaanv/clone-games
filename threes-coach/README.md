@@ -1,7 +1,7 @@
 # Threes Coach
 
 Clon Android del [Threes de Odd Nugget Studio](https://play.google.com/store/apps/details?id=com.oddnuggetstudio.threes)
-que registra cada jugada y muestra qué errores cuestan más puntos.
+que registra cada jugada y muestra qué errores te cuestan más.
 
 ## Qué hace
 
@@ -26,7 +26,18 @@ carta especial 1 de cada 21 veces con un 48 o más en el tablero, y entrada por 
 la próxima carta. Para cada dirección, `Coach.kt` promedia las cartas y casillas de entrada posibles y la mejor
 respuesta. El costo es la diferencia con la mejor dirección.
 
-@@VALIDACION@@
+`tools/validate.cpp` lo comprueba con 60 jugadas de principiante por fila, simulando 220 partidas desde cada opción. Las
+partidas simuladas usan el mismo evaluador para jugar, así que no es una prueba independiente:
+
+| Costo estimado | Resultó peor al simular | Pérdida simulada |
+|---|---|---|
+| 0 a 2% | 48% | 0,1% |
+| 2 a 5% | 48% | -0,2% |
+| 5 a 10% | 60% | 2,8% |
+| 10 a 20% | 67% | 5,3% |
+| más de 20% | 92% | 34,0% |
+
+Por eso la app marca error leve desde 10% y grave desde 20%. Por debajo, la diferencia es demasiado chica para corregirla.
 
 El motivo de cada error es una heurística: elige el rasgo del tablero que más distingue tu jugada de la recomendada.
 

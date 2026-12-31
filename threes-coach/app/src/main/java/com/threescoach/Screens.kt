@@ -50,7 +50,7 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 private val numbers = NumberFormat.getIntegerInstance(Locale.forLanguageTag("es-AR"))
-private fun points(value: Float) = numbers.format(value.toLong())
+private fun percent(loss: Float) = "${(loss * 100).toInt()}%"
 private val dates = DateTimeFormatter.ofPattern("d/M HH:mm")
 
 @Composable
@@ -151,7 +151,7 @@ fun PlayScreen(
         }
         warning != null -> Panel {
             Text(
-                "${warning.played.arrow} costó unos ${points(warning.cost)} puntos. Mejor ${warning.best.arrow} ${warning.best.label}.",
+                "${warning.played.arrow} te cuesta un ${percent(warning.loss)} de lo que podías sumar. Mejor ${warning.best.arrow} ${warning.best.label}.",
                 fontWeight = FontWeight.Bold, color = PlayedColor,
             )
             warning.detail?.let { Text(it) }
@@ -221,13 +221,13 @@ fun ProgressScreen(
 }
 
 @Composable
-private fun Explanation(played: Dir, best: Dir, cost: Float, severity: Severity, reason: Reason?, detail: String?) {
+private fun Explanation(played: Dir, best: Dir, loss: Float, severity: Severity, reason: Reason?, detail: String?) {
     when {
         severity == Severity.GOOD && played == best -> Text("${played.arrow} La mejor jugada.", color = BestColor, fontWeight = FontWeight.Bold)
         severity == Severity.GOOD -> Text("${played.arrow} Bien. ${best.arrow} era apenas mejor.", color = BestColor, fontWeight = FontWeight.Bold)
         else -> {
             Text(
-                (if (severity == Severity.BLUNDER) "Error grave" else "Error leve") + ": unos ${points(cost)} puntos menos",
+                (if (severity == Severity.BLUNDER) "Error grave" else "Error leve") + ": ${percent(loss)} menos de lo que podías sumar",
                 color = PlayedColor, fontWeight = FontWeight.Black,
             )
             Text("Jugaste ${played.arrow} ${played.label}. Mejor ${best.arrow} ${best.label}.")
@@ -246,7 +246,7 @@ fun ReplayScreen(replay: Replay, onBack: () -> Unit, onSeek: (Int) -> Unit) = Me
         BoardView(Rules.decode(move.board), boardShape, played = move.dir, best = move.best)
         Panel {
             Text("Jugada ${move.number} de ${replay.moves.size}", style = MaterialTheme.typography.labelLarge)
-            if (move.best == null) Text("Todavía sin analizar") else Explanation(move.dir, move.best, move.cost, move.severity, move.reason, move.detail)
+            if (move.best == null) Text("Todavía sin analizar") else Explanation(move.dir, move.best, move.loss, move.severity, move.reason, move.detail)
         }
         Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
             Chip("‹ Jugada") { onSeek(replay.index - 1) }
@@ -284,7 +284,7 @@ fun PracticeScreen(practice: Practice, onBack: () -> Unit, onAnswer: (Dir) -> Un
             if (verdict == null) {
                 Text("Acá te equivocaste. ¿Hacia dónde deslizás ahora?", fontWeight = FontWeight.Bold)
             } else {
-                Explanation(verdict.played, verdict.best, verdict.cost, verdict.severity, verdict.reason, verdict.detail)
+                Explanation(verdict.played, verdict.best, verdict.loss, verdict.severity, verdict.reason, verdict.detail)
                 Big("Siguiente", onClick = onNext)
             }
         }

@@ -64,7 +64,6 @@ enum class Severity { GOOD, MISTAKE, BLUNDER }
 enum class Reason(val title: String, val tip: String) {
     SPACE("Llenás el tablero", "Antes de deslizar, contá cuántas uniones hace cada dirección. A igualdad, elegí la que más junta: cada unión es una casilla libre."),
     PAIRS("No preparás la próxima unión", "Mirá qué queda pegado después de deslizar. Buscá que los 1 queden junto a los 2 y las cartas iguales, juntas."),
-    TRAPPED("Encerrás cartas chicas", "No dejes una carta chica rodeada de cartas más grandes: no se puede unir y ocupa lugar por el resto de la partida."),
     CORNER("Sacás la carta más alta de la esquina", "Elegí una esquina para tu carta más alta y evitá las direcciones que la mueven. Ordená las demás de mayor a menor alrededor."),
     EXITS("Te quedás sin salidas", "Con el tablero casi lleno, evitá jugadas que te dejen una sola dirección posible."),
     ENTRY("Dejás entrar la carta junto a las grandes", "La carta nueva entra por el lado opuesto al que deslizás, en una línea que se movió. Evitá que caiga al lado de tus cartas de 12 o más."),
@@ -86,8 +85,8 @@ class Verdict(
 
     companion object {
         // Umbrales comprobados con tools/validate.cpp (ver README).
-        const val MISTAKE = 0.05f
-        const val BLUNDER = 0.10f
+        const val MISTAKE = 0.10f
+        const val BLUNDER = 0.20f
 
         fun severity(loss: Float) = when {
             loss >= BLUNDER -> Severity.BLUNDER
@@ -144,7 +143,6 @@ class Coach(private val evaluator: Evaluator) {
         val merges = before.count { it > 0 } - b.count { it > 0 }
         var pairs = 0
             private set
-        val trapped = ArrayList<Int>()
         val exits = Dir.entries.count { Rules.slide(b, it).possible }
         /** Cartas de 12 o más vecinas a la nueva, en promedio entre las casillas por donde puede entrar. */
         val crowding = (0 until 4).filter { slide.lines shr it and 1 == 1 }.map { line ->
@@ -159,7 +157,6 @@ class Coach(private val evaluator: Evaluator) {
                 if (v == 0) continue
                 if (i % 4 < 3 && Rules.fits(v, b[i + 1])) pairs++
                 if (i < 12 && Rules.fits(v, b[i + 4])) pairs++
-                if (neighbors(b, i).all { it > maxOf(v, 3) }) trapped += v
             }
         }
     }
@@ -173,8 +170,6 @@ class Coach(private val evaluator: Evaluator) {
                 "Hacías ${n(best.merges, "unión", "uniones")} y no ${mine.merges}: quedaba más lugar."),
             Triple(Reason.PAIRS, (best.pairs - mine.pairs) * W_PAIRS,
                 "Para la jugada siguiente quedaban ${n(best.pairs, "unión lista", "uniones listas")}; así quedan ${mine.pairs}."),
-            Triple(Reason.TRAPPED, (mine.trapped.size - best.trapped.size) * W_TRAPPED,
-                "Queda encerrado entre cartas mayores: ${mine.trapped.joinToString { Rules.face(it).toString() }}."),
             Triple(Reason.CORNER, if (best.corner && !mine.corner) W_CORNER else 0f,
                 "El ${Rules.face(mine.top)} deja la esquina."),
             Triple(Reason.EXITS, (best.exits - mine.exits) * W_EXITS,
@@ -195,12 +190,12 @@ class Coach(private val evaluator: Evaluator) {
             if (i % 4 < 3) add(b[i + 1])
         }
 
-        // Costo medio de cada rasgo, por regresión en tools/validate.cpp.
-        const val W_SPACE = 1f
-        const val W_PAIRS = 1f
-        const val W_TRAPPED = 1f
-        const val W_CORNER = 1f
-        const val W_EXITS = 1f
-        const val W_ENTRY = 1f
+        // Costo medio de cada rasgo, por regresión en tools/validate.cpp. La esquina no resultó significativa ahí,
+        // pero sí en tools/theory.cpp: con este peso solo se usa si ningún otro rasgo distingue las jugadas.
+        const val W_SPACE = 0.0115f
+        const val W_PAIRS = 0.0286f
+        const val W_CORNER = 0.001f
+        const val W_EXITS = 0.0349f
+        const val W_ENTRY = 0.0248f
     }
 }

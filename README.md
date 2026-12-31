@@ -17,6 +17,6 @@ Entrá desde tu Pixel 8 a **[Releases](https://github.com/geermaanv/clone-games/
 
 3. **`threes-coach.apk`** — **Threes (Odd Nugget Studio) con entrenador**
    - Mismo juego que la versión de Odd Nugget: sin aviso de la próxima carta y con el puntaje recién al final.
-   - Registra cada jugada, calcula cuántos puntos costó, explica el motivo y arma ejercicios con tus propios errores. Ver [`threes-coach/`](threes-coach/README.md).
+   - Registra cada jugada, calcula cuánto costó, explica el motivo y arma ejercicios con tus propios errores. Ver [`threes-coach/`](threes-coach/README.md).
 
 4. **`inglish.apk`** — **Práctica oral de inglés B1 → B2** (no es un juego; requiere internet y una API key propia de Gemini). Ver [`inglish/`](inglish/README.md).
