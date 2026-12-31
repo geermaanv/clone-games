@@ -29,7 +29,7 @@ data class Habit(val reason: Reason, val count: Int, val share: Int)
 /** Dirección que más veces era la mejor en tus errores, y qué porcentaje de tus jugadas la usa. */
 data class BlindSpot(val dir: Dir, val errors: Int, val total: Int, val usage: Int)
 
-class Store(context: Context) : SQLiteOpenHelper(context, "threes-coach.db", null, 2) {
+class Store(context: Context) : SQLiteOpenHelper(context, "threes-coach.db", null, 3) {
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL(
             """CREATE TABLE games (id INTEGER PRIMARY KEY, started_at INTEGER NOT NULL, board TEXT NOT NULL,
@@ -46,6 +46,11 @@ class Store(context: Context) : SQLiteOpenHelper(context, "threes-coach.db", nul
 
     /** La versión 1 usaba otras reglas: sus jugadas no se pueden reproducir ni juzgar con estas. */
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
+        if (oldVersion == 2) {
+            // Mismas reglas, pero el evaluador suponía otro reparto: se conservan las jugadas y se vuelven a analizar.
+            db.execSQL("UPDATE moves SET best = NULL, cost = 0, loss = 0, reason = NULL, detail = NULL")
+            return
+        }
         db.execSQL("DROP TABLE moves")
         db.execSQL("DROP TABLE games")
         onCreate(db)
