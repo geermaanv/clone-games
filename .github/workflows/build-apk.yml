@@ -83,24 +83,34 @@ jobs:
         with:
           gradle-version: '8.9'
 
-      - name: Prepare stable signing key (inglish and Threes Coach keep user data)
-        if: matrix.app.dir == 'inglish' || matrix.app.dir == 'threes-coach'
+      # Reemplaza la clave de depuración que Gradle usa por defecto: ninguna app necesita configurar su firma.
+      - name: Prepare the stable signing key
         env:
-          KEYSTORE_BASE64: ${{ secrets.INGLISH_KEYSTORE_BASE64 }}
+          KEYSTORE_BASE64: ${{ secrets.CLONE_GAMES_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.CLONE_GAMES_KEYSTORE_PASSWORD }}
         run: |
-          if [ -n "$KEYSTORE_BASE64" ]; then
-            echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/inglish.keystore"
-            echo "INGLISH_KEYSTORE_FILE=$RUNNER_TEMP/inglish.keystore" >> "$GITHUB_ENV"
-          else
-            echo "::warning::Sin INGLISH_KEYSTORE_BASE64: la firma cambia en cada build y hay que reinstalar la app"
+          if [ -z "$KEYSTORE_BASE64" ] || [ -z "$KEYSTORE_PASSWORD" ]; then
+            echo "::error::Faltan los secretos CLONE_GAMES_KEYSTORE_BASE64 o CLONE_GAMES_KEYSTORE_PASSWORD"
+            exit 1
           fi
+          echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.keystore"
+          mkdir -p "$RUNNER_TEMP/android"
+          keytool -importkeystore -noprompt \
+            -srckeystore "$RUNNER_TEMP/release.keystore" -srcstorepass:env KEYSTORE_PASSWORD -srcalias inglish \
+            -destkeystore "$RUNNER_TEMP/android/debug.keystore" -deststoretype PKCS12 -deststorepass android -destalias androiddebugkey
+          echo "ANDROID_USER_HOME=$RUNNER_TEMP/android" >> "$GITHUB_ENV"
 
       - name: Build
         working-directory: ${{ matrix.app.dir }}
         env:
-          INGLISH_KEYSTORE_PASSWORD: ${{ secrets.INGLISH_KEYSTORE_PASSWORD }}
           TASKS: ${{ matrix.app.tasks }}
         run: gradle $TASKS --stacktrace
+
+      - name: Check the signature
+        run: |
+          "$(ls "$ANDROID_HOME"/build-tools/*/apksigner | tail -1)" verify --print-certs \
+            "${{ matrix.app.dir }}/app/build/outputs/apk/debug/app-debug.apk" | tee certs.txt
+          grep -q "CN=clone-games" certs.txt
 
       - name: Publish to the latest release
         env:

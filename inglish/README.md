@@ -25,10 +25,4 @@ Los tests dejan capturas de cada pantalla en `app/build/screenshots`.
 
 ## Firma estable
 
-Sin una firma propia, cada build de CI usa una distinta: hay que desinstalar para actualizar y se pierden los datos (exportar antes el backup). Para evitarlo, crear una clave con alias `inglish`:
-
-```bash
-keytool -genkeypair -keystore inglish.keystore -alias inglish -keyalg RSA -keysize 3072 -validity 10000
-```
-
-Cargar en los secrets del repo `INGLISH_KEYSTORE_BASE64` (salida de `base64 -w0 inglish.keystore`) e `INGLISH_KEYSTORE_PASSWORD`. No commitear el archivo.
+Todas las apps del repositorio se firman en CI con la misma clave, así se actualizan sin desinstalar ni perder datos. La clave está en los secrets `CLONE_GAMES_KEYSTORE_BASE64` y `CLONE_GAMES_KEYSTORE_PASSWORD`, con alias `inglish`. No commitear el archivo.

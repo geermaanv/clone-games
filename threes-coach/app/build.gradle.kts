@@ -16,17 +16,6 @@ android {
         versionName = "0.1.0"
     }
 
-    // Firma estable compartida con inglish: sin ella, actualizar exige desinstalar y se pierde el registro.
-    val keystore = System.getenv("INGLISH_KEYSTORE_FILE")
-    if (!keystore.isNullOrBlank()) {
-        signingConfigs.getByName("debug") {
-            storeFile = file(keystore)
-            storePassword = System.getenv("INGLISH_KEYSTORE_PASSWORD")
-            keyAlias = "inglish"
-            keyPassword = System.getenv("INGLISH_KEYSTORE_PASSWORD")
-        }
-    }
-
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
