@@ -88,24 +88,24 @@ class ScreensTest {
 
     @Test
     fun moveAnimation() {
-        val before = Rules.decode("7345430033001001")
+        val before = Rules.decode("4550333210002000")
         val left = Rules.slide(before, Dir.LEFT)
         var step by mutableStateOf<Step?>(null)
         lateinit var view: View
         rule.setContent {
             view = LocalView.current
-            BoardView(if (step == null) before else left.board.copyOf().also { it[15] = 2 }, step = step)
+            BoardView(if (step == null) before else left.board.copyOf().also { it[11] = 1 }, step = step)
         }
         rule.mainClock.autoAdvance = false
-        step = Step(before, Dir.LEFT, 15, 1)
+        step = Step(before, Dir.LEFT, 11, 1)
         rule.mainClock.advanceTimeByFrame()
-        for (frame in 1..3) {
-            rule.mainClock.advanceTimeBy(80)
+        for (frame in 1..6) {
+            rule.mainClock.advanceTimeBy(if (frame == 1) 30 else 60)
             save(view, "move$frame")
         }
         rule.mainClock.autoAdvance = true
         rule.waitForIdle()
-        save(view, "move4")
+        save(view, "move7")
     }
 
     @Test
