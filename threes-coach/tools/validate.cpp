@@ -25,7 +25,7 @@ static float after(const Board& s, int d, int m, int depth) {
     return q / k;
 }
 static bool near(int a, int b) { return fits(a, b); }
-static void features(const Board& b, const Board& s, int m, double* f) {
+static void features(const Board& b, const Board& s, int dir, int m, double* f) {
     int empty = 0, pairs = 0, trapped = 0, dirs = 0, before = 0, top = 0;
     for (int v : b) { before += v > 0; top = max(top, v); }
     int tiles = 0;
@@ -47,7 +47,12 @@ static void features(const Board& b, const Board& s, int m, double* f) {
     f[1] = pairs;               // uniones disponibles después
     f[2] = trapped;             // cartas encerradas
     f[3] = corner && now >= 5;  // carta máxima en esquina
-    f[4] = __builtin_popcount(m); // filas que se mueven (dónde puede entrar la nueva)
+    int bad = 0;                // vecinas de 12 o más en las casillas por donde puede entrar la nueva
+    for (int l = 0; l < 4; l++) if (m >> l & 1) {
+        int cell = cells[dir][l][3], r = cell / 4, c = cell % 4;
+        for (int x : {r ? s[cell - 4] : 0, r < 3 ? s[cell + 4] : 0, c ? s[cell - 1] : 0, c < 3 ? s[cell + 1] : 0}) bad += x >= 5;
+    }
+    f[4] = -(double)bad / __builtin_popcount(m);
     f[5] = dirs;                // direcciones posibles
 }
 
@@ -94,40 +99,39 @@ int main(int argc, char** argv) {
     mt19937_64 rng(9); shuffle(all.begin(), all.end(), rng);
     for (int k = 0; k < 5; k++) {
         vector<Case> sel; long n = 0;
-        for (auto& c : all) if (c.d != c.best && c.loss >= cuts[k] && c.loss < cuts[k + 1]) { n++; if (sel.size() < 40) sel.push_back(c); }
-        vector<double> worse(sel.size()), rel(sel.size());
+        for (auto& c : all) if (c.d != c.best && c.loss >= cuts[k] && c.loss < cuts[k + 1]) { n++; if (sel.size() < 60) sel.push_back(c); }
+        vector<double> worse(sel.size()), lost(sel.size()), base(sel.size());
         atomic<int> todo{0}; vector<thread> pool;
         for (int t = 0; t < 4; t++) pool.emplace_back([&, t] {
             Game h; h.rng.seed(77 + t);
             for (int i; (i = todo++) < (int)sel.size();) {
-                double sum[2] = {0, 0}; const int N = 150;
+                double sum[2] = {0, 0}; const int N = 220;
                 for (int side = 0; side < 2; side++) for (int r = 0; r < N; r++) {
                     h.deck.clear(); h.b = sel[i].b; h.play(side ? sel[i].d : sel[i].best);
                     for (int d; (d = h.best()) >= 0;) h.play(d);
                     sum[side] += score(h.b);
                 }
-                double base = score(sel[i].b) * N;
-                worse[i] = sum[1] < sum[0]; rel[i] = (sum[0] - sum[1]) / max(1.0, sum[0] - base);
+                worse[i] = sum[1] < sum[0]; lost[i] = sum[0] - sum[1]; base[i] = sum[0] - score(sel[i].b) * N;
             }
         });
         for (auto& t : pool) t.join();
-        double w = 0, r = 0; for (size_t i = 0; i < sel.size(); i++) { w += worse[i]; r += rel[i]; }
-        printf("costo %2.0f-%.0f%%: %4.1f%% de las jugadas | peor en simulación %3.0f%% | pérdida simulada media %.1f%%\n",
-               cuts[k] * 100, cuts[k + 1] * 100, 100.0 * n / all.size(), 100 * w / sel.size(), 100 * r / sel.size());
+        double w = 0, r = 0, t = 0; for (size_t i = 0; i < sel.size(); i++) { w += worse[i]; r += lost[i]; t += base[i]; }
+        printf("costo %2.0f-%.0f%%: %4.1f%% de las jugadas | peor en simulación %3.0f%% | pérdida simulada total %.1f%%\n",
+               cuts[k] * 100, cuts[k + 1] * 100, 100.0 * n / all.size(), 100 * w / sel.size(), 100 * r / t);
         fflush(stdout);
     }
     const int F = 6; double A[F][F + 1] = {};
-    const char* names[] = {"uniones", "pares", "encerradas", "esquina", "filas", "salidas"};
+    const char* names[] = {"uniones", "pares", "encerradas", "esquina", "entrada", "salidas"};
     int seen[F] = {}; long used = 0;
     for (auto& c : all) if (c.d != c.best) {
         double x[F], y[F]; Board s;
-        int m = slide(c.b, c.best, s); features(c.b, s, m, x);
-        m = slide(c.b, c.d, s); features(c.b, s, m, y);
+        int m = slide(c.b, c.best, s); features(c.b, s, c.best, m, x);
+        m = slide(c.b, c.d, s); features(c.b, s, c.d, m, y);
         used++;
         for (int i = 0; i < F; i++) {
             double di = x[i] - y[i]; seen[i] += di != 0;
             for (int j = 0; j < F; j++) A[i][j] += di * (x[j] - y[j]);
-            A[i][F] += di * c.loss;
+            A[i][F] += di * min(c.loss, .5f);
         }
     }
     for (int i = 0; i < F; i++) for (int r = 0; r < F; r++) if (r != i) {

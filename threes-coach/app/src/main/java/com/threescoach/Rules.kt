@@ -2,11 +2,11 @@ package com.threescoach
 
 import kotlin.random.Random
 
-enum class Dir(val dx: Int, val dy: Int, val label: String, val arrow: String) {
-    LEFT(-1, 0, "izquierda", "←"),
-    RIGHT(1, 0, "derecha", "→"),
-    UP(0, -1, "arriba", "↑"),
-    DOWN(0, 1, "abajo", "↓"),
+enum class Dir(val dx: Int, val dy: Int, val label: String, val arrow: String, val entrySide: String) {
+    LEFT(-1, 0, "izquierda", "←", "por la derecha"),
+    RIGHT(1, 0, "derecha", "→", "por la izquierda"),
+    UP(0, -1, "arriba", "↑", "por abajo"),
+    DOWN(0, 1, "abajo", "↓", "por arriba"),
 }
 
 /**

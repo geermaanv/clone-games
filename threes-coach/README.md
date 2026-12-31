@@ -1,0 +1,61 @@
+# Threes Coach
+
+Clon Android del [Threes de Odd Nugget Studio](https://play.google.com/store/apps/details?id=com.oddnuggetstudio.threes)
+que registra cada jugada y muestra qué errores cuestan más puntos.
+
+## Qué hace
+
+- **Jugar:** deslizar con vista previa bajo el dedo. Si una jugada es un error grave, avisa debajo del tablero sin
+  interrumpir (se puede apagar). La partida se retoma si se cierra la app.
+- **Aprender:** hábitos ordenados por puntos perdidos en las últimas 10 partidas, con la regla que corrige el primero.
+- **Repasar:** cada partida jugada a jugada, con tu flecha, la recomendada, el costo y el motivo.
+- **Practicar:** tus errores más caros como ejercicios. Los resueltos no vuelven a aparecer.
+- **Exportar:** el registro completo en CSV. Todo queda en el teléfono, sin cuenta ni red.
+
+## Reglas
+
+Vistas en las capturas publicadas: tablero 4×4, sin aviso de la próxima carta, 3 puntos por un 3, 9 por un 6, 27 por
+un 12 y así, y puntaje visible recién al final.
+
+Supuestas, sin confirmar contra el juego original: 9 cartas iniciales, mazo de 12 (cuatro 1, cuatro 2, cuatro 3),
+carta especial 1 de cada 21 veces con un 48 o más en el tablero, y entrada por el lado opuesto en una línea que se movió.
+
+## Cómo juzga una jugada
+
+`assets/coach.bin` estima cuántos puntos quedan por sumar desde un tablero. Se entrenó jugando contra sí mismo, sin ver
+la próxima carta. Para cada dirección, `Coach.kt` promedia las cartas y casillas de entrada posibles y la mejor
+respuesta. El costo es la diferencia con la mejor dirección.
+
+@@VALIDACION@@
+
+El motivo de cada error es una heurística: elige el rasgo del tablero que más distingue tu jugada de la recomendada.
+
+## Cuánto vale cada regla práctica
+
+`tools/theory.cpp` juega 4.000 partidas por estrategia, decidiendo solo con reglas simples:
+
+| Estrategia | Mediana de puntos |
+|---|---|
+| Al azar | 225 |
+| Solo unir lo más posible | 432 |
+| Todas las reglas | 2.625 |
+| Todas, sin dejar uniones listas | 543 |
+| Todas, sin unir | 600 |
+| Todas, sin cuidar la entrada de la carta nueva | 1.437 |
+| Todas, sin esquina | 1.458 |
+
+## Compilar y probar
+
+```bash
+gradle testDebugUnitTest assembleDebug
+```
+
+Las capturas de las pantallas quedan en `app/build/screenshots`.
+
+## Reentrenar el evaluador
+
+```bash
+cd tools
+g++ -O3 -march=native -pthread train.cpp -o train && ./train 1080 ../app/src/main/assets/coach.bin
+g++ -O3 -march=native -pthread validate.cpp -o validate && ./validate ../app/src/main/assets/coach.bin ../app/src/test/resources/coach.csv
+```

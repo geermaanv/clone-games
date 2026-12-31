@@ -138,6 +138,16 @@ struct Game {
         s[cells[d][lines[pick(k)]][3]] = card;
         b = s;
     }
+    // Principiante: busca más espacio y una de cada cuatro veces desliza a cualquier lado. -1 si no puede.
+    int novice() {
+        int choice = -1, want = -1; bool random = pick(4) == 0;
+        for (int d = 0; d < 4; d++) {
+            Board s; if (!slide(b, d, s)) continue;
+            int w = pick(1000); if (!random) for (int v : s) w += v ? 0 : 1000;
+            if (w > want) { want = w; choice = d; }
+        }
+        return choice;
+    }
 };
 
 int main(int argc, char** argv) {
@@ -158,6 +168,8 @@ int main(int argc, char** argv) {
         vector<Board> path;
         while (elapsed() < seconds) {
             g.start(); path.clear();
+            // La mitad de las partidas arranca desde un tablero desordenado, como los que hay que juzgar.
+            if (g.pick(2)) for (int k = g.pick(90), d; k > 0 && (d = g.novice()) >= 0; k--) g.play(d);
             for (int d; (d = g.best()) >= 0;) { g.play(d); path.push_back(g.b); }
             float after = 0; // desde el tablero final no se suma nada más
             for (int i = (int)path.size() - 1; i >= 0; i--) {

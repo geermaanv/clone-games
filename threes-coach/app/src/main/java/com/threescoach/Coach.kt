@@ -63,11 +63,11 @@ enum class Severity { GOOD, MISTAKE, BLUNDER }
 /** Qué tenía de peor la jugada elegida. `tip` es la regla práctica que la corrige. */
 enum class Reason(val title: String, val tip: String) {
     SPACE("Llenás el tablero", "Antes de deslizar, contá cuántas uniones hace cada dirección. A igualdad, elegí la que más junta: cada unión es una casilla libre."),
-    PAIRS("Rompés uniones listas", "Mirá qué queda pegado después de deslizar. Buscá que los 1 queden junto a los 2 y las cartas iguales, juntas."),
+    PAIRS("No preparás la próxima unión", "Mirá qué queda pegado después de deslizar. Buscá que los 1 queden junto a los 2 y las cartas iguales, juntas."),
     TRAPPED("Encerrás cartas chicas", "No dejes una carta chica rodeada de cartas más grandes: no se puede unir y ocupa lugar por el resto de la partida."),
     CORNER("Sacás la carta más alta de la esquina", "Elegí una esquina para tu carta más alta y evitá las direcciones que la mueven. Ordená las demás de mayor a menor alrededor."),
     EXITS("Te quedás sin salidas", "Con el tablero casi lleno, evitá jugadas que te dejen una sola dirección posible."),
-    ENTRY("Elegís mal por dónde entra la carta", "La carta nueva entra por el borde opuesto, en una línea que se movió. Deslizá hacia donde esa entrada moleste menos."),
+    ENTRY("Dejás entrar la carta junto a las grandes", "La carta nueva entra por el lado opuesto al que deslizás, en una línea que se movió. Evitá que caiga al lado de tus cartas de 12 o más."),
     LOOKAHEAD("No mirás la jugada siguiente", "A simple vista parecían iguales. Antes de deslizar, imaginá tu próxima jugada si entra un 1, un 2 o un 3."),
 }
 
@@ -146,7 +146,10 @@ class Coach(private val evaluator: Evaluator) {
             private set
         val trapped = ArrayList<Int>()
         val exits = Dir.entries.count { Rules.slide(b, it).possible }
-        val entries = Integer.bitCount(slide.lines)
+        /** Cartas de 12 o más vecinas a la nueva, en promedio entre las casillas por donde puede entrar. */
+        val crowding = (0 until 4).filter { slide.lines shr it and 1 == 1 }.map { line ->
+            neighbors(b, Rules.cells[dir.ordinal][line][3]).count { it >= 5 }
+        }.average().toFloat()
         val top = b.max()
         val corner = top >= 5 && intArrayOf(0, 3, 12, 15).any { b[it] == top }
 
@@ -156,11 +159,7 @@ class Coach(private val evaluator: Evaluator) {
                 if (v == 0) continue
                 if (i % 4 < 3 && Rules.fits(v, b[i + 1])) pairs++
                 if (i < 12 && Rules.fits(v, b[i + 4])) pairs++
-                val around = buildList {
-                    if (i >= 4) add(b[i - 4]); if (i < 12) add(b[i + 4])
-                    if (i % 4 > 0) add(b[i - 1]); if (i % 4 < 3) add(b[i + 1])
-                }
-                if (around.all { it > maxOf(v, 3) }) trapped += v
+                if (neighbors(b, i).all { it > maxOf(v, 3) }) trapped += v
             }
         }
     }
@@ -180,8 +179,8 @@ class Coach(private val evaluator: Evaluator) {
                 "El ${Rules.face(mine.top)} deja la esquina."),
             Triple(Reason.EXITS, (best.exits - mine.exits) * W_EXITS,
                 "Antes de la carta nueva te quedan ${n(mine.exits, "dirección", "direcciones")}; con la otra, ${best.exits}."),
-            Triple(Reason.ENTRY, (best.entries - mine.entries) * W_ENTRY,
-                "Se mueve ${n(mine.entries, "línea", "líneas")} y no ${best.entries}: la carta nueva tiene menos lugares por donde entrar."),
+            Triple(Reason.ENTRY, (mine.crowding - best.crowding) * W_ENTRY,
+                "La carta nueva entra ${playedDir.entrySide}, más cerca de tus cartas grandes que ${bestDir.entrySide}."),
         )
         val top = options.maxBy { it.second }
         return if (top.second > 0f) top.first to top.third
@@ -189,6 +188,13 @@ class Coach(private val evaluator: Evaluator) {
     }
 
     private companion object {
+        fun neighbors(b: IntArray, i: Int): List<Int> = buildList {
+            if (i >= 4) add(b[i - 4])
+            if (i < 12) add(b[i + 4])
+            if (i % 4 > 0) add(b[i - 1])
+            if (i % 4 < 3) add(b[i + 1])
+        }
+
         // Costo medio de cada rasgo, por regresión en tools/validate.cpp.
         const val W_SPACE = 1f
         const val W_PAIRS = 1f
