@@ -40,6 +40,7 @@ val Dosis = FontFamily(Font(R.font.dosis_extrabold, FontWeight.ExtraBold))
 val Ink = Color(0xFF4F5D0F)
 val PlayedColor = Color(0xFFD9432F)
 val BestColor = Color(0xFF1E7F4F)
+val EnteredColor = Color(0xFFFFC21A)
 
 /** Proporción del tablero del juego original. */
 const val BOARD_RATIO = 521f / 697f
@@ -59,7 +60,7 @@ private val pale = CardColors(Color(0xFFE8E6E7), Color(0xFF7F7F7F), Ink)
 
 /**
  * Tablero 4×4. Con `onMove` acepta deslizamientos y anima `step`. `played` y `best` dibujan flechas de comparación;
- * `scores` muestra los puntos de cada carta, como al terminar la partida.
+ * `entered` es la casilla de la última carta que entró, para resaltarla; `scores` muestra los puntos de cada carta, como al terminar la partida.
  */
 @Composable
 fun BoardView(
@@ -69,6 +70,7 @@ fun BoardView(
     scores: Boolean = false,
     played: Dir? = null,
     best: Dir? = null,
+    entered: Int? = null,
     onMove: ((Dir) -> Unit)? = null,
 ) {
     val measurer = rememberTextMeasurer(64)
@@ -119,6 +121,13 @@ fun BoardView(
             val shift = (1 - FastOutSlowInEasing.transform(t)) * 0.45f
             val from = Offset(-step!!.dir.dx * shift * 125 * unit, -step.dir.dy * shift * 170 * unit)
             drawCard(measurer, board[step.cell], corner(step.cell) + from, card, unit, alpha = t)
+        }
+        if (entered != null && !moving) {
+            val gap = 5 * unit
+            val frame = Size(card.width + 2 * gap, card.height + 2 * gap)
+            for ((ink, width) in listOf(Ink to 14 * unit, EnteredColor to 9 * unit)) {
+                drawRoundRect(ink, corner(entered) - Offset(gap, gap), frame, CornerRadius(20 * unit), Stroke(width))
+            }
         }
         if (played != null || best != null) arrows(played, best)
     }

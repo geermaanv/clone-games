@@ -48,7 +48,12 @@ class StoreTest {
         val game = store.newGame(start, 0)
         play(game, 1, start, verdict(100f, 70f, Reason.PAIRS))
         store.writableDatabase.execSQL("UPDATE moves SET reason = 'CORNER'")
-        store.onUpgrade(store.writableDatabase, 2, 3)
+        with(store.writableDatabase) {
+            execSQL("CREATE TABLE old AS SELECT id, started_at, board, score, over FROM games")
+            execSQL("DROP TABLE games")
+            execSQL("ALTER TABLE old RENAME TO games")
+        }
+        store.onUpgrade(store.writableDatabase, 2, 4)
         assertEquals(1, store.unanalyzed().size)
         assertEquals(1, store.game(game.id)!!.moves)
     }
@@ -71,6 +76,37 @@ class StoreTest {
         repeat(2) { store.undo(game.id) }
         assertNull(store.undo(game.id))
         assertEquals(Rules.encode(start), store.game(game.id)!!.board)
+    }
+
+    @Test
+    fun findsTheCardThatEnteredBeforeAMove() {
+        val game = store.newGame(start, 0)
+        val slide = Rules.slide(start, Dir.LEFT)
+        fun next(cell: Int) = slide.board.copyOf().also { it[cell] = 3 }
+        val (a, b) = slide.board.indices.filter { slide.board[it] == 0 }
+        store.addMove(game.id, 1, start, Dir.LEFT, a, 3, next(a))
+        store.addMove(game.id, 2, next(a), Dir.UP, 0, 1, start)
+        repeat(2) { store.undo(game.id) }
+        store.addMove(game.id, 1, start, Dir.LEFT, b, 3, next(b))
+        store.addMove(game.id, 2, next(b), Dir.UP, 0, 1, start)
+        assertEquals(listOf(null, b), store.moves(game.id).map(store::enteredBefore))
+        assertEquals(listOf(null, a), store.undone(game.id).map(store::enteredBefore))
+    }
+
+    @Test
+    fun gameFromAMistakeRemembersItsOrigin() {
+        val game = store.newGame(start, 0)
+        play(game, 1, start, verdict(100f, 70f, Reason.PAIRS))
+        val move = store.moves(game.id).single()
+        val again = store.newGame(start, 0, move.id)
+        assertEquals(Origin(game.id, 1, store.game(game.id)!!.score), again.origin)
+        assertEquals(move.id, store.origin(again.id)!!.id)
+        assertNull(store.origin(game.id))
+        assertEquals(again.id, store.openGame()!!.id)
+        assertTrue(store.otherOpen(again.id))
+        assertEquals(0, store.record(exceptGame = game.id))
+        store.abandon(again.id)
+        assertEquals(game.id, store.openGame()!!.id)
     }
 
     @Test
@@ -101,6 +137,6 @@ class StoreTest {
 
         val csv = StringWriter().also(store::exportCsv).toString().lines()
         assertEquals(5, csv.size)
-        assertTrue(csv[1].contains("derecha,izquierda,30,30,No preparás la próxima unión,3,no"))
+        assertTrue(csv[1].contains("derecha,izquierda,30,30,No preparás la próxima unión,3,no,"))
     }
 }

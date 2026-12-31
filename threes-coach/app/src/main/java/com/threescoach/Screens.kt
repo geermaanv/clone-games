@@ -42,6 +42,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -165,7 +166,7 @@ private val smallBoard = Modifier.fillMaxWidth(0.8f)
 fun PlayScreen(
     play: Play?, warning: Verdict?, warnings: Boolean, music: Boolean, sound: Boolean,
     onMove: (Dir) -> Unit, onUndo: () -> Unit, onNew: () -> Unit, onProgress: () -> Unit, onReview: (Long) -> Unit,
-    onWarnings: () -> Unit, onMusic: () -> Unit, onSound: () -> Unit,
+    onDismiss: () -> Unit, onWarnings: () -> Unit, onMusic: () -> Unit, onSound: () -> Unit,
 ) = BoxWithConstraints(Modifier.fillMaxSize()) {
     var confirm by remember(play?.game?.id) { mutableStateOf(false) }
     val boardWidth = minOf(maxWidth * 0.905f, maxHeight * 0.56f * BOARD_RATIO)
@@ -215,21 +216,10 @@ fun PlayScreen(
                     fontFamily = Dosis, fontSize = 20.sp,
                 )
                 confirm -> Panel {
-                    Text("¿Abandonar esta partida? Queda guardada en el registro.")
+                    Text(if (play.pending) "¿Dejar esta y volver a la partida que tenías empezada?" else "¿Abandonar esta partida? Queda guardada en el registro.")
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        TextButton(onNew) { Text("Empezar otra") }
+                        TextButton(onNew) { Text(if (play.pending) "Volver a mi partida" else "Empezar otra") }
                         TextButton({ confirm = false }) { Text("Seguir jugando") }
-                    }
-                }
-                warning != null -> Panel {
-                    Text(
-                        "${warning.played.arrow} te cuesta un ${percent(warning.loss)} de lo que podías sumar. Mejor ${warning.best.arrow} ${warning.best.label}.",
-                        fontWeight = FontWeight.Bold, color = PlayedColor,
-                    )
-                    warning.detail?.let { Text(it) }
-                    Row {
-                        TextButton(onUndo) { Text("Deshacer y probar otra", fontWeight = FontWeight.Bold) }
-                        TextButton(onWarnings) { Text("No avisar") }
                     }
                 }
                 !warnings -> Chip("Avisarme los errores graves", onWarnings)
@@ -243,11 +233,51 @@ fun PlayScreen(
             Arrangement.spacedBy(14.dp, Alignment.CenterVertically), Alignment.CenterHorizontally,
         ) {
             Text("PUNTAJE - ${numbers.format(play.game.score)}", color = Color.White, fontFamily = Dosis, fontSize = 34.sp)
+            play.game.origin?.let { Text("La primera vez: ${numbers.format(it.score)}", color = Color.White, fontFamily = Dosis, fontSize = 22.sp) }
             Big("Ver mis errores") { onReview(play.game.id) }
-            Big("Jugar de nuevo", Color(0xFFE95570), onNew)
+            Big(if (play.pending) "Volver a mi partida" else "Jugar de nuevo", Color(0xFFE95570), onNew)
             Big("Deshacer última jugada", Color(0xFF5F6B52), onUndo)
         }
     }
+    if (warning != null && play.step != null) {
+        // Espera a que termine la animación, para que se vea entrar la carta.
+        val shown = remember(warning) { Animatable(0f) }
+        LaunchedEffect(shown) { shown.animateTo(1f, tween(200, delayMillis = 450)) }
+        Box(
+            Modifier.fillMaxSize().graphicsLayer { alpha = shown.value }.background(Color(0x99304012)).pointerInput(Unit) { detectSwipes {} }
+                .safeDrawingPadding().padding(horizontal = 12.dp),
+            Alignment.Center,
+        ) {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                Panel {
+                    Text("Esa jugada te costó", color = PlayedColor, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Black)
+                    BeforeAfter(play.step.before, play.step.dir, play.board, play.step.cell)
+                    Text("Convenía ${warning.best.arrow} ${warning.best.label}.", color = BestColor, fontWeight = FontWeight.Bold)
+                    warning.detail?.let { Text(it) }
+                    Big("Deshacer y probar otra", onClick = onUndo)
+                    Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
+                        TextButton(onDismiss) { Text("Seguir así") }
+                        TextButton(onWarnings) { Text("No avisarme más") }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** Una jugada contada en dos tableros: cómo estaba y cómo quedó, con la carta que entró marcada. */
+@Composable
+private fun BeforeAfter(before: IntArray, dir: Dir, after: IntArray, cell: Int) = Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Row(Modifier.fillMaxWidth().background(Color(0xFF9CC75A), RoundedCornerShape(12.dp)).padding(8.dp), Arrangement.spacedBy(12.dp)) {
+        for ((title, board) in listOf("Antes" to before, "Después" to after)) {
+            Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(title, fontFamily = Dosis, fontSize = 18.sp)
+                BoardView(board, Modifier.fillMaxWidth(), entered = if (board === after) cell else null)
+            }
+        }
+    }
+    Text("Deslizaste ${dir.arrow} ${dir.label}.", fontWeight = FontWeight.Bold)
+    EnteredLegend("Entró un ${Rules.face(after[cell])} ${dir.entrySide}.")
 }
 
 @Composable
@@ -288,7 +318,7 @@ fun ProgressScreen(
         if (data.games.isNotEmpty()) {
             Panel {
                 Text("Partidas", style = MaterialTheme.typography.labelLarge)
-                val scores = data.games.map { it.score }
+                val scores = data.games.filter { it.origin == null }.map { it.score }
                 if (scores.size >= 10) {
                     Text("Últimas 5: ${numbers.format(scores.take(5).average().toInt())} de promedio. Las 5 anteriores: ${numbers.format(scores.subList(5, 10).average().toInt())}.")
                 }
@@ -300,7 +330,7 @@ fun ProgressScreen(
                         Column {
                             Text("${numbers.format(game.score)} puntos", fontWeight = FontWeight.Bold)
                             Text(
-                                "${dates.format(Instant.ofEpochMilli(game.startedAt).atZone(ZoneId.systemDefault()))} · ${game.moves} jugadas",
+                                "${dates.format(Instant.ofEpochMilli(game.startedAt).atZone(ZoneId.systemDefault()))} · ${game.moves} jugadas" + (game.origin?.let { " · retomada" } ?: ""),
                                 style = MaterialTheme.typography.bodySmall,
                             )
                         }
@@ -334,15 +364,37 @@ private fun Explanation(played: Dir, best: Dir, loss: Float, severity: Severity,
 }
 
 @Composable
-fun ReplayScreen(replay: Replay, onBack: () -> Unit, onSeek: (Int) -> Unit) = Meadow {
+private fun EnteredLegend(text: String = "Última ficha que entró") = Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    Canvas(Modifier.size(14.dp, 18.dp)) {
+        drawRoundRect(Ink, cornerRadius = CornerRadius(4.dp.toPx()), style = Stroke(4.dp.toPx()))
+        drawRoundRect(EnteredColor, cornerRadius = CornerRadius(4.dp.toPx()), style = Stroke(2.5.dp.toPx()))
+    }
+    Text(text)
+}
+
+@Composable
+fun ReplayScreen(replay: Replay, onBack: () -> Unit, onSeek: (Int) -> Unit, onPlayFrom: () -> Unit) = Meadow {
     val move = replay.move
     val errors = replay.moves.indices.filter { replay.moves[it].severity != Severity.GOOD }
     Header("${numbers.format(replay.game.score)} puntos", onBack)
     Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        BoardView(Rules.decode(move.board), smallBoard, played = move.dir, best = move.best)
         Panel {
             Text("Jugada ${move.number} de ${replay.moves.size}", style = MaterialTheme.typography.labelLarge)
-            if (move.best == null) Text("Todavía sin analizar") else Explanation(move.dir, move.best, move.loss, move.severity, move.reason, move.detail)
+            val before = remember(move.id) { Rules.decode(move.board) }
+            val after = remember(move.id) { Rules.slide(before, move.dir).board.also { it[move.cell] = move.card } }
+            BeforeAfter(before, move.dir, after, move.cell)
+            when {
+                move.best == null -> Text("Todavía sin analizar")
+                move.severity == Severity.GOOD -> Text("Bien jugada.", color = BestColor, fontWeight = FontWeight.Bold)
+                else -> {
+                    Text(
+                        "${if (move.severity == Severity.BLUNDER) "Error grave" else "Error leve"}. Convenía ${move.best.arrow} ${move.best.label}.",
+                        color = PlayedColor, fontWeight = FontWeight.Black,
+                    )
+                    move.detail?.let { Text(it) }
+                }
+            }
+            Big("Jugar desde acá", onClick = onPlayFrom)
         }
         Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
             Chip("‹ Jugada") { onSeek(replay.index - 1) }
@@ -372,11 +424,12 @@ fun PracticeScreen(practice: Practice, onBack: () -> Unit, onAnswer: (Dir) -> Un
         val verdict = practice.verdict
         val board = remember(move.id) { Rules.decode(move.board) }
         BoardView(
-            board, smallBoard, played = verdict?.played, best = verdict?.best,
+            board, smallBoard, played = verdict?.played, best = verdict?.best, entered = practice.entered[move.id],
             onMove = if (verdict == null) onAnswer else null,
         )
         Panel {
             Text("${practice.index + 1} de ${practice.moves.size}", style = MaterialTheme.typography.labelLarge)
+            if (move.id in practice.entered) EnteredLegend()
             if (verdict == null) {
                 Text("Acá te equivocaste. ¿Hacia dónde deslizás ahora?", fontWeight = FontWeight.Bold)
             } else {
