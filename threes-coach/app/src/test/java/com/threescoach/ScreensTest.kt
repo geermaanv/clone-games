@@ -61,7 +61,7 @@ class ScreensTest {
         val moves = ArrayList<Dir>()
         val warning = Verdict(listOf(900f, 693f, null, null), Dir.LEFT, Dir.RIGHT, Reason.PAIRS, detail)
         show("play") {
-            PlayScreen(Play(game(1, 0), Rules.decode(middle)), warning, true, false, true, { moves += it }, {}, {}, {}, {}, {}, {})
+            PlayScreen(Play(game(1, 0), Rules.decode(middle)), warning, true, false, true, { moves += it }, {}, {}, {}, {}, {}, {}, {})
         }
         rule.onNode(hasContentDescription("Tablero", substring = true)).performTouchInput { swipeRight() }
         assertEquals(listOf(Dir.RIGHT), moves)
@@ -92,11 +92,12 @@ class ScreensTest {
     @Test
     fun gameOver() {
         var reviewed = 0L
+        var undone = false
         rule.mainClock.autoAdvance = false
         lateinit var view: View
         rule.setContent {
             view = LocalView.current
-            CoachTheme { PlayScreen(Play(game(7, 207), Rules.decode(ended), over = true, highScore = 450), null, true, true, true, {}, {}, {}, { reviewed = it }, {}, {}, {}) }
+            CoachTheme { PlayScreen(Play(game(7, 207), Rules.decode(ended), over = true, record = 450), null, true, true, true, {}, { undone = true }, {}, {}, { reviewed = it }, {}, {}, {}) }
         }
         rule.mainClock.advanceTimeBy(2200)
         save(view, "over1")
@@ -105,6 +106,8 @@ class ScreensTest {
         save(view, "over2")
         rule.onNodeWithText("Ver mis errores").performClick()
         assertEquals(7L, reviewed)
+        rule.onNodeWithText("Deshacer última jugada").performClick()
+        assertEquals(true, undone)
     }
 
     @Test

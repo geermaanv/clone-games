@@ -11,7 +11,7 @@ import java.time.ZoneId
 
 data class Game(
     val id: Long, val startedAt: Long, val board: String, val score: Int, val over: Boolean,
-    val moves: Int = 0, val good: Int = 0, val mistakes: Int = 0, val blunders: Int = 0,
+    val moves: Int = 0, val good: Int = 0, val mistakes: Int = 0, val blunders: Int = 0, val undone: Int = 0,
 ) {
     /** Porcentaje de jugadas iguales o casi iguales a la mejor. */
     val precision: Int? get() = (good + mistakes + blunders).takeIf { it > 0 }?.let { good * 100 / it }
@@ -35,6 +35,7 @@ class Store(context: Context) : SQLiteOpenHelper(context, "threes-coach.db", nul
             """CREATE TABLE games (id INTEGER PRIMARY KEY, started_at INTEGER NOT NULL, board TEXT NOT NULL,
                 score INTEGER NOT NULL, over INTEGER NOT NULL DEFAULT 0)""",
         )
+        // number es negativo (-id) en las jugadas deshechas: siguen contando como errores, pero no en la partida.
         // best = null mientras la jugada no se analizó. board es la posición antes de deslizar.
         db.execSQL(
             """CREATE TABLE moves (id INTEGER PRIMARY KEY, game_id INTEGER NOT NULL REFERENCES games(id),
@@ -105,6 +106,23 @@ class Store(context: Context) : SQLiteOpenHelper(context, "threes-coach.db", nul
         )
     }
 
+    /** Vuelve a la posición anterior a la última jugada. La jugada queda registrada como deshecha. */
+    fun undo(gameId: Long): Move? {
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            val last = moves(gameId).lastOrNull() ?: return null
+            db.execSQL("UPDATE moves SET number = -id WHERE id = ${last.id}")
+            db.execSQL("UPDATE games SET board = ?, score = ?, over = 0 WHERE id = $gameId", arrayOf<Any>(last.board, Rules.score(Rules.decode(last.board))))
+            db.setTransactionSuccessful()
+            return last
+        } finally {
+            db.endTransaction()
+        }
+    }
+
+    fun undone(gameId: Long): List<Move> = query("SELECT * FROM moves WHERE game_id = $gameId AND number < 0 ORDER BY id") { it.move() }
+
     fun abandon(gameId: Long) = writableDatabase.execSQL("UPDATE games SET over = 1 WHERE id = $gameId")
 
     fun unanalyzed(): List<Move> = query("SELECT * FROM moves WHERE best IS NULL ORDER BY id") { it.move() }
@@ -114,11 +132,15 @@ class Store(context: Context) : SQLiteOpenHelper(context, "threes-coach.db", nul
 
     /** Terminadas y con al menos una jugada, de la más nueva a la más vieja. */
     fun finished(limit: Int = 100) =
-        games("g.over = 1 AND m.id IS NOT NULL", "DESC LIMIT $limit")
+        games("g.over = 1 AND g.id IN (SELECT game_id FROM moves WHERE number > 0)", "DESC LIMIT $limit")
 
-    fun highScore(): Int = query("SELECT COALESCE(MAX(score), 0) FROM games") { it.getInt(0) }.first()
+    /** Mejor puntaje de las otras partidas. Las que usaron deshacer no cuentan. */
+    fun record(exceptGame: Long): Int = query(
+        """SELECT COALESCE(MAX(score), 0) FROM games WHERE id != $exceptGame
+            AND id NOT IN (SELECT game_id FROM moves WHERE number < 0)""",
+    ) { it.getInt(0) }.first()
 
-    fun moves(gameId: Long): List<Move> = query("SELECT * FROM moves WHERE game_id = $gameId ORDER BY number") { it.move() }
+    fun moves(gameId: Long): List<Move> = query("SELECT * FROM moves WHERE game_id = $gameId AND number > 0 ORDER BY number") { it.move() }
 
     /** Hábitos que más puntos cuestan en las últimas partidas, según la suma de pérdidas. */
     fun habits(lastGames: Int = 10): List<Habit> {
@@ -153,15 +175,16 @@ class Store(context: Context) : SQLiteOpenHelper(context, "threes-coach.db", nul
     fun solved(board: String) = writableDatabase.execSQL("UPDATE moves SET practiced = 1 WHERE board = ?", arrayOf(board))
 
     fun exportCsv(out: Writer) {
-        out.write("partida,fecha,jugada,tablero,jugaste,mejor,costo_puntos,costo_pct,motivo,carta_nueva\n")
+        out.write("partida,fecha,jugada,tablero,jugaste,mejor,costo_puntos,costo_pct,motivo,carta_nueva,deshecha\n")
         games("1").forEach { game ->
             val date = Instant.ofEpochMilli(game.startedAt).atZone(ZoneId.systemDefault()).toLocalDate()
-            moves(game.id).forEach { m ->
+            (moves(game.id) + undone(game.id)).sortedBy { it.id }.forEach { m ->
                 val board = Rules.decode(m.board).joinToString(" ") { Rules.face(it).toString() }
                 out.write(
                     listOf(
-                        game.id, date, m.number, board, m.dir.label, m.best?.label.orEmpty(), m.cost.toInt(),
+                        game.id, date, m.number.takeIf { it > 0 } ?: "", board, m.dir.label, m.best?.label.orEmpty(), m.cost.toInt(),
                         (m.loss * 100).toInt(), m.reason?.title.orEmpty(), Rules.face(m.card),
+                        if (m.number < 0) "si" else "no",
                     ).joinToString(",") + "\n",
                 )
             }
@@ -169,14 +192,14 @@ class Store(context: Context) : SQLiteOpenHelper(context, "threes-coach.db", nul
     }
 
     private fun games(where: String, order: String = "ASC"): List<Game> = query(
-        """SELECT g.id, g.started_at, g.board, g.score, g.over, COUNT(m.id),
+        """SELECT g.id, g.started_at, g.board, g.score, g.over, COALESCE(SUM(m.number > 0), 0),
             SUM(m.best IS NOT NULL AND m.loss < ${Verdict.MISTAKE}),
-            SUM(m.loss >= ${Verdict.MISTAKE} AND m.loss < ${Verdict.BLUNDER}), SUM(m.loss >= ${Verdict.BLUNDER})
+            SUM(m.loss >= ${Verdict.MISTAKE} AND m.loss < ${Verdict.BLUNDER}), SUM(m.loss >= ${Verdict.BLUNDER}), SUM(m.number < 0)
             FROM games g LEFT JOIN moves m ON m.game_id = g.id WHERE $where GROUP BY g.id ORDER BY g.id $order""",
     ) {
         Game(
             it.getLong(0), it.getLong(1), it.getString(2), it.getInt(3), it.getInt(4) == 1,
-            it.getInt(5), it.getInt(6), it.getInt(7), it.getInt(8),
+            it.getInt(5), it.getInt(6), it.getInt(7), it.getInt(8), it.getInt(9),
         )
     }
 
