@@ -27,7 +27,10 @@ class FlowTest {
         }
     }
 
-    private fun GameViewModel.playOne() = Dir.entries.shuffled().first { move(it) != null }
+    private fun GameViewModel.playOne() {
+        dismissWarning()
+        Dir.entries.shuffled().first { move(it) != null }
+    }
 
     @Test
     fun playResumeReviewAndPractice() {
@@ -83,6 +86,19 @@ class FlowTest {
         vm.newGame()
         waitFor("otra partida") { vm.play != null && vm.play!!.game.id != end.game.id }
         assertEquals(Screen.Play, vm.screen)
+
+        // Retomar desde el error: misma posición y misma carta. Al terminar vuelve la partida que estaba en curso.
+        val waiting = vm.play!!.game.id
+        vm.playFromReplay()
+        waitFor("retomada") { vm.play!!.game.origin != null }
+        assertEquals(worst.board, Rules.encode(vm.play!!.board))
+        assertEquals(Origin(end.game.id, worst.number, end.game.score), vm.play!!.game.origin)
+        assertTrue(vm.play!!.pending)
+        vm.move(worst.dir)
+        assertEquals(worst.card, vm.play!!.board[worst.cell])
+        vm.newGame()
+        waitFor("vuelta a la partida") { vm.play?.game?.id == waiting }
+        assertEquals(false, vm.play!!.pending)
         store.close()
     }
 }

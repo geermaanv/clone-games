@@ -29,8 +29,10 @@ data class Play(
     val game: Game, val board: IntArray, val step: Step? = null, val over: Boolean = false,
     /** Mejor puntaje de las otras partidas. */
     val record: Int = 0,
+    /** Hay otra partida sin terminar esperando: esta se retomó desde un error. */
+    val pending: Boolean = false,
 ) {
-    val highScore get() = if (game.undone > 0) record else maxOf(record, game.score)
+    val highScore get() = if (game.undone > 0 || game.origin != null) record else maxOf(record, game.score)
 }
 
 data class Replay(val game: Game, val moves: List<Move>, val index: Int) {
@@ -58,7 +60,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         private set
     var play by mutableStateOf<Play?>(null)
         private set
-    /** Último error grave, si los avisos están activados. */
+    /** Último error grave, si los avisos están activados. Mientras se muestra no se puede jugar. */
     var warning by mutableStateOf<Verdict?>(null)
         private set
     var warnings by mutableStateOf(prefs.getBoolean("warnings", true))
@@ -77,22 +79,14 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
 
     private val dealer = Dealer()
     private var serial = 0
-    /** Jugadas deshechas de esta partida: al repetir la posición entra la misma carta, para que deshacer no sea otro sorteo. */
+    /** Jugadas ya hechas en posiciones que se vuelven a jugar: al repetir la posición entra la misma carta, para que deshacer no sea otro sorteo. */
     private val seen = ArrayList<Move>()
     private var undoing = false
 
     init {
         launchWork {
             val open = store.openGame()
-            val record = open?.let { store.record(it.id) } ?: 0
-            val undone = open?.let { store.undone(it.id) }.orEmpty()
-            withContext(Dispatchers.Main) {
-                if (open != null) {
-                    seen += undone
-                    play = Play(open, Rules.decode(open.board), record = record)
-                }
-            }
-            if (open == null) startGame()
+            if (open != null) resume(open) else startGame()
             // Jugadas que quedaron sin analizar porque se cerró la app.
             store.unanalyzed().forEach { store.saveVerdict(it.id, coach.judge(Rules.decode(it.board), it.dir)) }
         }
@@ -100,24 +94,34 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun launchWork(block: suspend CoroutineScope.() -> Unit) = viewModelScope.launch(worker, block = block)
 
-    private suspend fun startGame() {
-        val board = dealer.deal()
-        val game = store.newGame(board, System.currentTimeMillis())
-        val record = store.record(game.id)
+    private suspend fun startGame() = resume(store.newGame(dealer.deal(), System.currentTimeMillis()))
+
+    private suspend fun resume(game: Game) {
+        val known = store.undone(game.id) + listOfNotNull(store.origin(game.id))
+        val next = Play(game, Rules.decode(game.board), record = store.record(game.id), pending = store.otherOpen(game.id))
         withContext(Dispatchers.Main) {
             warning = null
             seen.clear()
-            play = Play(game, board, record = record)
+            seen += known
+            play = next
             screen = Screen.Play
         }
     }
 
+    /** Juega de nuevo desde la posición que se está repasando. La partida en curso queda esperando. */
+    fun playFromReplay() {
+        val move = replay?.move ?: return
+        launchWork { resume(store.newGame(Rules.decode(move.board), System.currentTimeMillis(), move.id)) }
+    }
+
+    /** Termina la partida y sigue con la que estaba esperando, o empieza otra. */
     fun newGame() {
         val current = play ?: return
         play = null
         launchWork {
             if (!current.over) store.abandon(current.game.id)
-            startGame()
+            val open = store.openGame()
+            if (open != null) resume(open) else startGame()
         }
     }
 
@@ -125,7 +129,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     fun move(dir: Dir): Int? {
         val now = play ?: return null
         val slide = Rules.slide(now.board, dir)
-        if (now.over || undoing || !slide.possible) return null
+        if (now.over || undoing || warning != null || !slide.possible) return null
         val before = Rules.encode(now.board)
         val known = seen.filter { it.board == before }
         val card = known.firstOrNull()?.card ?: dealer.next(now.board)
@@ -162,11 +166,17 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
             withContext(Dispatchers.Main) {
                 if (last != null && game != null) {
                     seen += last
-                    play = Play(game, Rules.decode(last.board), record = now.record)
+                    play = Play(game, Rules.decode(last.board), record = now.record, pending = now.pending)
                 }
+                // El aviso de la jugada deshecha pudo llegar mientras tanto.
+                warning = null
                 undoing = false
             }
         }
+    }
+
+    fun dismissWarning() {
+        warning = null
     }
 
     fun toggleWarnings() {

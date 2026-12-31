@@ -28,12 +28,12 @@ class MainActivity : ComponentActivity() {
                 when (vm.screen) {
                     Screen.Play -> PlayScreen(
                         vm.play, vm.warning, vm.warnings, vm.music, vm.sound, ::move, vm::undo, vm::newGame, vm::openProgress, vm::openReplay,
-                        vm::toggleWarnings, vm::toggleMusic, vm::toggleSound,
+                        vm::dismissWarning, vm::toggleWarnings, vm::toggleMusic, vm::toggleSound,
                     )
                     Screen.Progress -> vm.progress?.let {
                         ProgressScreen(it, vm.message, vm::back, vm::openPractice, vm::openReplay) { exporter.launch("threes-coach.csv") }
                     }
-                    Screen.Replay -> vm.replay?.let { ReplayScreen(it, vm::back, vm::seek) }
+                    Screen.Replay -> vm.replay?.let { ReplayScreen(it, vm::back, vm::seek, vm::playFromReplay) }
                     Screen.Practice -> vm.practice?.let { PracticeScreen(it, vm::back, vm::answer, vm::nextPractice) }
                 }
             }

@@ -48,7 +48,12 @@ class StoreTest {
         val game = store.newGame(start, 0)
         play(game, 1, start, verdict(100f, 70f, Reason.PAIRS))
         store.writableDatabase.execSQL("UPDATE moves SET reason = 'CORNER'")
-        store.onUpgrade(store.writableDatabase, 2, 3)
+        with(store.writableDatabase) {
+            execSQL("CREATE TABLE old AS SELECT id, started_at, board, score, over FROM games")
+            execSQL("DROP TABLE games")
+            execSQL("ALTER TABLE old RENAME TO games")
+        }
+        store.onUpgrade(store.writableDatabase, 2, 4)
         assertEquals(1, store.unanalyzed().size)
         assertEquals(1, store.game(game.id)!!.moves)
     }
@@ -89,6 +94,22 @@ class StoreTest {
     }
 
     @Test
+    fun gameFromAMistakeRemembersItsOrigin() {
+        val game = store.newGame(start, 0)
+        play(game, 1, start, verdict(100f, 70f, Reason.PAIRS))
+        val move = store.moves(game.id).single()
+        val again = store.newGame(start, 0, move.id)
+        assertEquals(Origin(game.id, 1, store.game(game.id)!!.score), again.origin)
+        assertEquals(move.id, store.origin(again.id)!!.id)
+        assertNull(store.origin(game.id))
+        assertEquals(again.id, store.openGame()!!.id)
+        assertTrue(store.otherOpen(again.id))
+        assertEquals(0, store.record(exceptGame = game.id))
+        store.abandon(again.id)
+        assertEquals(game.id, store.openGame()!!.id)
+    }
+
+    @Test
     fun findsTheDirectionThePlayerMisses() {
         val game = store.newGame(start, 0)
         repeat(7) { play(game, it + 1, start, verdict(100f, 70f, Reason.PAIRS)) }
@@ -116,6 +137,6 @@ class StoreTest {
 
         val csv = StringWriter().also(store::exportCsv).toString().lines()
         assertEquals(5, csv.size)
-        assertTrue(csv[1].contains("derecha,izquierda,30,30,No preparás la próxima unión,3,no"))
+        assertTrue(csv[1].contains("derecha,izquierda,30,30,No preparás la próxima unión,3,no,"))
     }
 }
