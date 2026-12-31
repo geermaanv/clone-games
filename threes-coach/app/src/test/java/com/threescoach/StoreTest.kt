@@ -44,6 +44,15 @@ class StoreTest {
     }
 
     @Test
+    fun findsTheDirectionThePlayerMisses() {
+        val game = store.newGame(start, 0)
+        repeat(7) { play(game, it + 1, start, verdict(100f, 70f, Reason.PAIRS)) }
+        assertNull(store.blindSpot())
+        play(game, 8, start, verdict(100f, 70f, Reason.PAIRS))
+        assertEquals(BlindSpot(Dir.LEFT, 8, 8, 0), store.blindSpot())
+    }
+
+    @Test
     fun summarizesErrorsHabitsAndPractice() {
         val game = store.newGame(start, 0)
         val other = Rules.decode("0012000000000000")

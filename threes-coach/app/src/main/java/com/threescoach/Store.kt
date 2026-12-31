@@ -26,6 +26,9 @@ data class Move(
 
 data class Habit(val reason: Reason, val count: Int, val share: Int)
 
+/** Dirección que más veces era la mejor en tus errores, y qué porcentaje de tus jugadas la usa. */
+data class BlindSpot(val dir: Dir, val errors: Int, val total: Int, val usage: Int)
+
 class Store(context: Context) : SQLiteOpenHelper(context, "threes-coach.db", null, 2) {
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL(
@@ -121,6 +124,19 @@ class Store(context: Context) : SQLiteOpenHelper(context, "threes-coach.db", nul
         ) { Triple(Reason.valueOf(it.getString(0)), it.getInt(1), it.getDouble(2)) }
         val total = rows.sumOf { it.third }
         return rows.map { Habit(it.first, it.second, (it.third / total * 100).toInt()) }
+    }
+
+    /** null si hay pocos errores o si ninguna dirección se destaca. */
+    fun blindSpot(lastGames: Int = 10): BlindSpot? {
+        val recent = "game_id IN (SELECT DISTINCT game_id FROM moves ORDER BY game_id DESC LIMIT $lastGames)"
+        val missed = query("SELECT best, COUNT(*) FROM moves WHERE loss >= ${Verdict.MISTAKE} AND $recent GROUP BY best ORDER BY COUNT(*) DESC") {
+            Dir.entries[it.getInt(0)] to it.getInt(1)
+        }
+        val total = missed.sumOf { it.second }
+        val (dir, errors) = missed.firstOrNull() ?: return null
+        if (total < 8 || errors * 100 < total * 40) return null
+        val usage = query("SELECT 100 * SUM(dir = ${dir.ordinal}) / COUNT(*) FROM moves WHERE $recent") { it.getInt(0) }.first()
+        return BlindSpot(dir, errors, total, usage)
     }
 
     /** Errores propios todavía no resueltos, los más caros primero, sin repetir posición. */

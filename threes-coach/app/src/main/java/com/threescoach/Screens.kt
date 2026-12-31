@@ -254,6 +254,13 @@ fun ProgressScreen(
                 Text(main.reason.title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Black)
                 Text(main.reason.tip)
             }
+            data.blindSpot?.let {
+                Panel {
+                    Text("La dirección que no estás viendo", style = MaterialTheme.typography.labelLarge)
+                    Text("${it.dir.arrow} ${it.dir.label}", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Black)
+                    Text("Era la mejor en ${it.errors} de tus ${it.total} errores, y la usás en el ${it.usage}% de tus jugadas. Antes de deslizar, probala mentalmente.")
+                }
+            }
             if (data.pending > 0) Big("Practicar ${data.pending} errores tuyos", onClick = onPractice)
             Panel {
                 Text("De dónde vienen tus pérdidas (últimas 10 partidas)", style = MaterialTheme.typography.labelLarge)

@@ -110,7 +110,7 @@ class ScreensTest {
     @Test
     fun progress() = show("progress") {
         val habits = listOf(Habit(Reason.CORNER, 23, 41), Habit(Reason.PAIRS, 31, 33), Habit(Reason.ENTRY, 9, 26))
-        ProgressScreen(Progress((12L downTo 1).map { game(it, 207 + it.toInt() * 40) }, habits, 10), null, {}, {}, {}, {})
+        ProgressScreen(Progress((12L downTo 1).map { game(it, 207 + it.toInt() * 40) }, habits, 10, BlindSpot(Dir.DOWN, 18, 28, 3)), null, {}, {}, {}, {})
     }
 
     @Test

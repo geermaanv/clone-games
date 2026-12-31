@@ -8,6 +8,7 @@ que registra cada jugada y muestra qué errores te cuestan más.
 - **Jugar:** deslizar con vista previa bajo el dedo. Si una jugada es un error grave, avisa debajo del tablero sin
   interrumpir (se puede apagar). La partida se retoma si se cierra la app.
 - **Aprender:** hábitos ordenados por puntos perdidos en las últimas 10 partidas, con la regla que corrige el primero.
+  También avisa si hay una dirección que casi no usás y que era la mejor en muchos errores.
 - **Repasar:** cada partida jugada a jugada, con tu flecha, la recomendada, el costo y el motivo.
 - **Practicar:** tus errores más caros como ejercicios. Los resueltos no vuelven a aparecer.
 - **Exportar:** el registro completo en CSV. Todo queda en el teléfono, sin cuenta ni red.
@@ -37,11 +38,11 @@ partidas simuladas usan el mismo evaluador para jugar, así que no es una prueba
 
 | Costo estimado | Resultó peor al simular | Pérdida simulada |
 |---|---|---|
-| 0 a 2% | 48% | 0,1% |
-| 2 a 5% | 48% | -0,2% |
-| 5 a 10% | 60% | 2,8% |
-| 10 a 20% | 67% | 5,3% |
-| más de 20% | 92% | 34,0% |
+| 0 a 2% | 53% | 1,5% |
+| 2 a 5% | 48% | -0,3% |
+| 5 a 10% | 48% | 1,3% |
+| 10 a 20% | 68% | 5,4% |
+| más de 20% | 92% | 31,6% |
 
 Por eso la app marca error leve desde 10% y grave desde 20%. Por debajo, la diferencia es demasiado chica para corregirla.
 
@@ -49,17 +50,20 @@ El motivo de cada error es una heurística: elige el rasgo del tablero que más 
 
 ## Cuánto vale cada regla práctica
 
-`tools/theory.cpp` juega 4.000 partidas por estrategia, decidiendo solo con reglas simples:
+`tools/theory.cpp` juega 8.000 partidas por estrategia, decidiendo solo con reglas simples y sin mirar jugadas futuras:
 
-| Estrategia | Mediana de puntos |
-|---|---|
-| Al azar | 228 |
-| Solo unir lo más posible | 429 |
-| Todas las reglas | 2.577 |
-| Todas, sin dejar uniones listas | 534 |
-| Todas, sin unir | 573 |
-| Todas, sin cuidar la entrada de la carta nueva | 1.308 |
-| Todas, sin esquina | 1.341 |
+| Estrategia | Media | Mediana |
+|---|---|---|
+| Al azar | 165 | 138 |
+| Solo unir lo más posible | 267 | 192 |
+| Unir y dejar uniones listas | 658 | 399 |
+| Todas las reglas | 771 | 429 |
+| Todas, sin dejar uniones listas | 314 | 219 |
+| Todas, sin unir | 470 | 366 |
+| Todas, sin cuidar la entrada de la carta nueva | 695 | 405 |
+| Todas, sin mantener la más alta en una esquina | 764 | 423 |
+
+El evaluador promedia unos 1.000 puntos por partida.
 
 ## Compilar y probar
 

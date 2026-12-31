@@ -63,9 +63,9 @@ enum class Severity { GOOD, MISTAKE, BLUNDER }
 /** Qué tenía de peor la jugada elegida. `tip` es la regla práctica que la corrige. */
 enum class Reason(val title: String, val tip: String) {
     SPACE("Llenás el tablero", "Antes de deslizar, contá cuántas uniones hace cada dirección. A igualdad, elegí la que más junta: cada unión es una casilla libre."),
-    PAIRS("No preparás la próxima unión", "Mirá qué queda pegado después de deslizar. Buscá que los 1 queden junto a los 2 y las cartas iguales, juntas."),
+    PAIRS("No preparás la próxima unión", "Antes de deslizar, imaginá cómo queda el tablero: buscá que un 1 quede frente a un 2, o dos iguales frente a frente. Sirve aunque haya huecos en el medio, porque las cartas van hasta chocar."),
     CORNER("Sacás la carta más alta de la esquina", "Elegí una esquina para tu carta más alta y evitá las direcciones que la mueven. Ordená las demás de mayor a menor alrededor."),
-    EXITS("Te quedás sin salidas", "Con el tablero casi lleno, evitá jugadas que te dejen una sola dirección posible."),
+    WASTE("Deslizás sin mover nada", "Si ninguna carta se mueve, igual entra una nueva y perdés un lugar. Mirá si esa dirección mueve o une algo antes de deslizar."),
     ENTRY("Dejás entrar la carta junto a las grandes", "La carta nueva entra por el lado opuesto al que deslizás, en cualquier línea con lugar. Evitá que caiga al lado de tus cartas de 12 o más."),
     LOOKAHEAD("No mirás la jugada siguiente", "A simple vista parecían iguales. Antes de deslizar, imaginá tu próxima jugada si entra un 1, un 2 o un 3."),
 }
@@ -144,7 +144,6 @@ class Coach(private val evaluator: Evaluator) {
         val merges = before.count { it > 0 } - b.count { it > 0 }
         var pairs = 0
             private set
-        val exits = Dir.entries.count { Rules.slide(b, it).possible }
         /** Cartas de 12 o más vecinas a la nueva, en promedio entre las casillas por donde puede entrar. */
         val crowding = (0 until 4).filter { slide.open shr it and 1 == 1 }.map { line ->
             neighbors(b, Rules.cells[dir.ordinal][line][3]).count { it >= 5 }
@@ -156,8 +155,11 @@ class Coach(private val evaluator: Evaluator) {
             for (i in 0 until 16) {
                 val v = b[i]
                 if (v == 0) continue
-                if (i % 4 < 3 && Rules.fits(v, b[i + 1])) pairs++
-                if (i < 12 && Rules.fits(v, b[i + 4])) pairs++
+                // Se unen aunque haya huecos en el medio: las cartas van hasta chocar.
+                val right = (i + 1..i / 4 * 4 + 3).firstOrNull { b[it] > 0 }
+                val below = (i + 4..15 step 4).firstOrNull { b[it] > 0 }
+                if (right != null && Rules.fits(v, b[right])) pairs++
+                if (below != null && Rules.fits(v, b[below])) pairs++
             }
         }
     }
@@ -168,13 +170,13 @@ class Coach(private val evaluator: Evaluator) {
         fun n(count: Int, one: String, many: String) = if (count == 1) "1 $one" else "$count $many"
         val options = listOf(
             Triple(Reason.SPACE, (best.merges - mine.merges) * W_SPACE,
-                "Hacías ${n(best.merges, "unión", "uniones")} y no ${mine.merges}: quedaba más lugar."),
+                "Podías hacer ${n(best.merges, "unión", "uniones")}, e hiciste ${mine.merges}: quedaba más lugar."),
             Triple(Reason.PAIRS, (best.pairs - mine.pairs) * W_PAIRS,
-                "Para la jugada siguiente quedaban ${n(best.pairs, "unión lista", "uniones listas")}; así quedan ${mine.pairs}."),
+                "Para la jugada siguiente podías dejar ${n(best.pairs, "unión lista", "uniones listas")}, y dejaste ${mine.pairs}."),
             Triple(Reason.CORNER, if (best.corner && !mine.corner) W_CORNER else 0f,
                 "El ${Rules.face(mine.top)} deja la esquina."),
-            Triple(Reason.EXITS, (best.exits - mine.exits) * W_EXITS,
-                "Antes de la carta nueva te quedan ${n(mine.exits, "dirección", "direcciones")}; con la otra, ${best.exits}."),
+            Triple(Reason.WASTE, if (best.slide.moved && !mine.slide.moved) W_WASTE else 0f,
+                "No se movió ninguna carta y entró una nueva."),
             Triple(Reason.ENTRY, (mine.crowding - best.crowding) * W_ENTRY,
                 "La carta nueva entra ${playedDir.entrySide}, más cerca de tus cartas grandes que ${bestDir.entrySide}."),
         )
@@ -191,12 +193,11 @@ class Coach(private val evaluator: Evaluator) {
             if (i % 4 < 3) add(b[i + 1])
         }
 
-        // Costo medio de cada rasgo, por regresión en tools/validate.cpp. La esquina no resultó significativa ahí,
-        // pero sí en tools/theory.cpp: con este peso solo se usa si ningún otro rasgo distingue las jugadas.
-        const val W_SPACE = 0.0115f
-        const val W_PAIRS = 0.0286f
-        const val W_CORNER = 0.001f
-        const val W_EXITS = 0.0349f
-        const val W_ENTRY = 0.0248f
+        // Costo medio de cada rasgo, por regresión en tools/validate.cpp.
+        const val W_SPACE = 0.0091f
+        const val W_PAIRS = 0.0493f
+        const val W_CORNER = 0.0098f
+        const val W_WASTE = 0.0486f
+        const val W_ENTRY = 0.0360f
     }
 }

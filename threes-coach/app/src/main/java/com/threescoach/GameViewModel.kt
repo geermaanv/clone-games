@@ -37,7 +37,7 @@ data class Practice(val moves: List<Move>, val index: Int = 0, val verdict: Verd
     val move get() = moves.getOrNull(index)
 }
 
-data class Progress(val games: List<Game>, val habits: List<Habit>, val pending: Int)
+data class Progress(val games: List<Game>, val habits: List<Habit>, val pending: Int, val blindSpot: BlindSpot? = null)
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class GameViewModel(app: Application) : AndroidViewModel(app) {
@@ -160,7 +160,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
 
     fun openProgress() {
         launchWork {
-            val data = Progress(store.finished(), store.habits(), store.toPractice().size)
+            val data = Progress(store.finished(), store.habits(), store.toPractice().size, store.blindSpot())
             withContext(Dispatchers.Main) {
                 progress = data
                 message = null
