@@ -1,0 +1,190 @@
+// Entrena el evaluador de threes-coach por diferencias temporales (red de n-tuplas, TC learning).
+// V(tablero) = puntos que se espera sumar desde ahí. Este juego no muestra la próxima carta,
+// así que la decisión promedia las cartas posibles, igual que Coach.kt.
+// Uso: g++ -O3 -march=native -pthread train.cpp -o train && ./train <segundos> <salida.bin>
+#include <algorithm>
+#include <array>
+#include <atomic>
+#include <chrono>
+#include <cmath>
+#include <cstdint>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <random>
+#include <string>
+#include <thread>
+#include <vector>
+using namespace std;
+
+// Rango: 0 vacío, 1, 2, 3=carta 3, 4=6, 5=12, ... 14=6144.
+typedef array<uint8_t, 16> Board;
+static const int CAP = 12; // rangos 11+ comparten entrada: 768 en adelante
+static int cells[4][4][4]; // dir, línea, posición desde la pared
+static float SCORE[16];
+
+static inline bool fits(int a, int b) { return (a + b == 3 && a && b) || (a >= 3 && a == b); }
+static inline int joined(int a, int b) { return a < 3 ? 3 : min(a + 1, 14); }
+
+static int slide(const Board& b, int dir, Board& out) {
+    out = b;
+    int moved = 0;
+    for (int l = 0; l < 4; l++) {
+        const int* c = cells[dir][l];
+        for (int i = 0; i < 3; i++) {
+            int a = out[c[i]], n = out[c[i + 1]];
+            if (!n) continue;
+            if (!a) out[c[i]] = n;
+            else if (fits(a, n)) out[c[i]] = joined(a, n);
+            else continue;
+            out[c[i + 1]] = 0;
+            moved |= 1 << l;
+        }
+    }
+    return moved;
+}
+static float score(const Board& b) { float s = 0; for (int v : b) s += SCORE[v]; return s; }
+
+static const vector<vector<int>> PATTERNS = {
+    {0, 1, 2, 3}, {4, 5, 6, 7}, {0, 1, 4, 5}, {1, 2, 5, 6}, {5, 6, 9, 10}, {0, 1, 2, 4, 5, 6}, {4, 5, 6, 8, 9, 10}};
+struct Net {
+    vector<vector<float>> w, e, a;
+    vector<vector<vector<int>>> at;
+    int n = 0;
+    Net() {
+        for (auto& p : PATTERNS) {
+            size_t size = 1;
+            for (size_t i = 0; i < p.size(); i++) size *= CAP;
+            w.emplace_back(size, 0.f); e.emplace_back(size, 0.f); a.emplace_back(size, 0.f);
+            vector<vector<int>> sym;
+            for (int s = 0; s < 8; s++) {
+                vector<int> m;
+                for (int c : p) {
+                    int r = c / 4, k = c % 4;
+                    if (s & 1) k = 3 - k;
+                    if (s & 2) r = 3 - r;
+                    if (s & 4) swap(r, k);
+                    m.push_back(r * 4 + k);
+                }
+                sym.push_back(m);
+            }
+            at.push_back(sym);
+            n += 8;
+        }
+    }
+    static inline size_t index(const Board& b, const vector<int>& m) {
+        size_t x = 0;
+        for (int c : m) x = x * CAP + min<int>(b[c], CAP - 1);
+        return x;
+    }
+    float value(const Board& b) const {
+        float v = 0;
+        for (size_t p = 0; p < w.size(); p++) for (auto& m : at[p]) v += w[p][index(b, m)];
+        return v;
+    }
+    void learn(const Board& b, float err) {
+        for (size_t p = 0; p < w.size(); p++) for (auto& m : at[p]) {
+            size_t i = index(b, m);
+            float rate = a[p][i] > 0 ? fabsf(e[p][i]) / a[p][i] : 1.f;
+            w[p][i] += rate * err / n;
+            e[p][i] += err; a[p][i] += fabsf(err);
+        }
+    }
+};
+static Net net;
+
+struct Game {
+    mt19937_64 rng;
+    Board b;
+    vector<int> deck;
+    int pick(int n) { return rng() % n; }
+    int draw() {
+        if (deck.empty()) { deck = {1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3}; shuffle(deck.begin(), deck.end(), rng); }
+        int v = deck.back(); deck.pop_back(); return v;
+    }
+    int next() {
+        int top = *max_element(b.begin(), b.end());
+        if (top >= 7 && pick(21) == 0) return 4 + pick(top - 6); // de 6 a máxima/8
+        return draw();
+    }
+    void start() {
+        deck.clear(); b.fill(0);
+        vector<int> pos(16);
+        for (int i = 0; i < 16; i++) pos[i] = i;
+        shuffle(pos.begin(), pos.end(), rng);
+        for (int i = 0; i < 9; i++) b[pos[i]] = draw();
+    }
+    int best() {
+        int choice = -1; float top = -1e30f;
+        for (int d = 0; d < 4; d++) {
+            Board s; int m = slide(b, d, s);
+            if (!m) continue;
+            float q = 0; int k = 0;
+            for (int l = 0; l < 4; l++) if (m >> l & 1) {
+                Board t = s;
+                for (int h = 1; h <= 3; h++) { t[cells[d][l][3]] = h; q += SCORE[h] + net.value(t); }
+                k += 3;
+            }
+            q = q / k + score(s);
+            if (q > top) { top = q; choice = d; }
+        }
+        return choice;
+    }
+    void play(int d) {
+        int card = next();
+        Board s; int m = slide(b, d, s);
+        int lines[4], k = 0;
+        for (int l = 0; l < 4; l++) if (m >> l & 1) lines[k++] = l;
+        s[cells[d][lines[pick(k)]][3]] = card;
+        b = s;
+    }
+};
+
+int main(int argc, char** argv) {
+    int seconds = atoi(argv[1]);
+    for (int l = 0; l < 4; l++) for (int i = 0; i < 4; i++) {
+        cells[0][l][i] = l * 4 + i; cells[1][l][i] = l * 4 + 3 - i;
+        cells[2][l][i] = i * 4 + l; cells[3][l][i] = (3 - i) * 4 + l;
+    }
+    for (int v = 3; v < 16; v++) SCORE[v] = powf(3, v - 2);
+    auto t0 = chrono::steady_clock::now();
+    auto elapsed = [&] { return chrono::duration<double>(chrono::steady_clock::now() - t0).count(); };
+    atomic<long> games{0};
+    atomic<double> total{0};
+    atomic<long> tops[16]{};
+    vector<thread> pool;
+    for (int t = 0; t < 4; t++) pool.emplace_back([&, t] {
+        Game g; g.rng.seed(1000 + t);
+        vector<Board> path;
+        while (elapsed() < seconds) {
+            g.start(); path.clear();
+            for (int d; (d = g.best()) >= 0;) { g.play(d); path.push_back(g.b); }
+            float after = 0; // desde el tablero final no se suma nada más
+            for (int i = (int)path.size() - 1; i >= 0; i--) {
+                if (i + 1 < (int)path.size()) after = score(path[i + 1]) - score(path[i]) + net.value(path[i + 1]);
+                net.learn(path[i], after - net.value(path[i]));
+            }
+            float s = score(g.b);
+            tops[*max_element(g.b.begin(), g.b.end())]++;
+            for (double o = total; !total.compare_exchange_weak(o, o + s);) {}
+            if (++games % 20000 == 0) {
+                printf("%.0fs %ld partidas, media %.0f |", elapsed(), (long)games, total / 20000);
+                for (int v = 8; v < 15; v++) printf(" %d:%.1f%%", 3 << (v - 3), tops[v] / 200.0);
+                puts(""); fflush(stdout);
+                total = 0; for (auto& x : tops) x = 0;
+            }
+        }
+    });
+    for (auto& t : pool) t.join();
+
+    // Formato: por patrón, float32 escala + int16 pesos (little endian).
+    FILE* f = fopen(argv[2], "wb");
+    for (auto& w : net.w) {
+        float top = 1e-6f;
+        for (float x : w) top = max(top, fabsf(x));
+        float scale = top / 32767;
+        fwrite(&scale, 4, 1, f);
+        for (float x : w) { int16_t q = (int16_t)lrintf(x / scale); fwrite(&q, 2, 1, f); }
+    }
+    fclose(f);
+}

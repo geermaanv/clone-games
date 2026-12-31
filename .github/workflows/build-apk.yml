@@ -35,19 +35,28 @@ jobs:
         working-directory: threes
         run: gradle assembleDebug --stacktrace
 
-      - name: Build inglish APK
-        working-directory: inglish
+      - name: Prepare stable signing key (inglish and Threes Coach keep user data)
         env:
           KEYSTORE_BASE64: ${{ secrets.INGLISH_KEYSTORE_BASE64 }}
-          INGLISH_KEYSTORE_PASSWORD: ${{ secrets.INGLISH_KEYSTORE_PASSWORD }}
         run: |
           if [ -n "$KEYSTORE_BASE64" ]; then
             echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/inglish.keystore"
-            export INGLISH_KEYSTORE_FILE="$RUNNER_TEMP/inglish.keystore"
+            echo "INGLISH_KEYSTORE_FILE=$RUNNER_TEMP/inglish.keystore" >> "$GITHUB_ENV"
           else
-            echo "::warning::Sin INGLISH_KEYSTORE_BASE64: la firma cambia en cada build y hay que reinstalar la app"
+            echo "::warning::Sin INGLISH_KEYSTORE_BASE64: la firma cambia en cada build y hay que reinstalar las apps"
           fi
-          gradle testDebugUnitTest assembleDebug --stacktrace
+
+      - name: Build inglish APK
+        working-directory: inglish
+        env:
+          INGLISH_KEYSTORE_PASSWORD: ${{ secrets.INGLISH_KEYSTORE_PASSWORD }}
+        run: gradle testDebugUnitTest assembleDebug --stacktrace
+
+      - name: Build Threes Coach APK
+        working-directory: threes-coach
+        env:
+          INGLISH_KEYSTORE_PASSWORD: ${{ secrets.INGLISH_KEYSTORE_PASSWORD }}
+        run: gradle testDebugUnitTest assembleDebug --stacktrace
 
       - name: Collect APKs
         run: |
@@ -55,6 +64,7 @@ jobs:
           cp tengen-tetris/app/build/outputs/apk/debug/app-debug.apk dist/tengen-tetris-1989.apk
           cp threes/app/build/outputs/apk/debug/app-debug.apk dist/threes-clone.apk
           cp inglish/app/build/outputs/apk/debug/app-debug.apk dist/inglish.apk
+          cp threes-coach/app/build/outputs/apk/debug/app-debug.apk dist/threes-coach.apk
 
       - name: Upload APK artifacts
         uses: actions/upload-artifact@v4
@@ -72,6 +82,7 @@ jobs:
 
             - **`tengen-tetris-1989.apk`** — Tetris de Tengen / Atari (NES / Family Game, 1989)
             - **`threes-clone.apk`** — Threes! (edición móvil táctil con *peek-and-slide*, mazo de 12 cartas y cartas bonus)
+            - **`threes-coach.apk`** — Threes de Odd Nugget Studio, con registro de jugadas y análisis de errores
 
             Además:
 
@@ -80,4 +91,5 @@ jobs:
             dist/tengen-tetris-1989.apk
             dist/threes-clone.apk
             dist/inglish.apk
+            dist/threes-coach.apk
           make_latest: true

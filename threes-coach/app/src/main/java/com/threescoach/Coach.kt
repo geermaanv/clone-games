@@ -1,0 +1,200 @@
+package com.threescoach
+
+import java.io.InputStream
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+
+/** Estima cuántos puntos quedan por sumar desde un tablero. Entrenado con tools/train.cpp. */
+class Evaluator(input: InputStream) {
+    private val scales = FloatArray(PATTERNS.size)
+    private val weights: Array<ShortArray>
+    private val maps = PATTERNS.map { pattern ->
+        Array(8) { s ->
+            IntArray(pattern.size) { i ->
+                var r = pattern[i] / 4
+                var c = pattern[i] % 4
+                if (s and 1 != 0) c = 3 - c
+                if (s and 2 != 0) r = 3 - r
+                if (s and 4 != 0) r * 1 + c * 4 else r * 4 + c
+            }
+        }
+    }.toTypedArray()
+
+    init {
+        val buffer = ByteBuffer.wrap(input.use { it.readBytes() }).order(ByteOrder.LITTLE_ENDIAN)
+        weights = Array(PATTERNS.size) { p ->
+            scales[p] = buffer.float
+            var size = 1
+            repeat(PATTERNS[p].size) { size *= CAP }
+            ShortArray(size).also {
+                buffer.asShortBuffer().get(it)
+                buffer.position(buffer.position() + size * 2)
+            }
+        }
+        require(!buffer.hasRemaining()) { "Modelo inválido" }
+    }
+
+    fun value(board: IntArray): Float {
+        var total = 0f
+        for (p in weights.indices) {
+            val table = weights[p]
+            var sum = 0
+            for (map in maps[p]) {
+                var index = 0
+                for (cell in map) index = index * CAP + minOf(board[cell], CAP - 1)
+                sum += table[index]
+            }
+            total += sum * scales[p]
+        }
+        return total
+    }
+
+    private companion object {
+        const val CAP = 12
+        val PATTERNS = arrayOf(
+            intArrayOf(0, 1, 2, 3), intArrayOf(4, 5, 6, 7), intArrayOf(0, 1, 4, 5), intArrayOf(1, 2, 5, 6),
+            intArrayOf(5, 6, 9, 10), intArrayOf(0, 1, 2, 4, 5, 6), intArrayOf(4, 5, 6, 8, 9, 10),
+        )
+    }
+}
+
+enum class Severity { GOOD, MISTAKE, BLUNDER }
+
+/** Qué tenía de peor la jugada elegida. `tip` es la regla práctica que la corrige. */
+enum class Reason(val title: String, val tip: String) {
+    SPACE("Llenás el tablero", "Antes de deslizar, contá cuántas uniones hace cada dirección. A igualdad, elegí la que más junta: cada unión es una casilla libre."),
+    PAIRS("Rompés uniones listas", "Mirá qué queda pegado después de deslizar. Buscá que los 1 queden junto a los 2 y las cartas iguales, juntas."),
+    TRAPPED("Encerrás cartas chicas", "No dejes una carta chica rodeada de cartas más grandes: no se puede unir y ocupa lugar por el resto de la partida."),
+    CORNER("Sacás la carta más alta de la esquina", "Elegí una esquina para tu carta más alta y evitá las direcciones que la mueven. Ordená las demás de mayor a menor alrededor."),
+    EXITS("Te quedás sin salidas", "Con el tablero casi lleno, evitá jugadas que te dejen una sola dirección posible."),
+    ENTRY("Elegís mal por dónde entra la carta", "La carta nueva entra por el borde opuesto, en una línea que se movió. Deslizá hacia donde esa entrada moleste menos."),
+    LOOKAHEAD("No mirás la jugada siguiente", "A simple vista parecían iguales. Antes de deslizar, imaginá tu próxima jugada si entra un 1, un 2 o un 3."),
+}
+
+class Verdict(
+    /** Puntos que se espera sumar con cada dirección; null si no se puede. */
+    val values: List<Float?>,
+    val best: Dir,
+    val played: Dir,
+    val reason: Reason?,
+    val detail: String?,
+) {
+    /** Puntos esperados que se pierden contra la mejor jugada. */
+    val cost: Float = values[best.ordinal]!! - values[played.ordinal]!!
+    val loss: Float = cost / maxOf(values[best.ordinal]!!, 1f)
+    val severity get() = severity(loss)
+
+    companion object {
+        // Umbrales comprobados con tools/validate.cpp (ver README).
+        const val MISTAKE = 0.05f
+        const val BLUNDER = 0.10f
+
+        fun severity(loss: Float) = when {
+            loss >= BLUNDER -> Severity.BLUNDER
+            loss >= MISTAKE -> Severity.MISTAKE
+            else -> Severity.GOOD
+        }
+    }
+}
+
+class Coach(private val evaluator: Evaluator) {
+    /** Mira la jugada, la carta que puede entrar y la mejor respuesta. */
+    fun values(board: IntArray): List<Float?> = Dir.entries.map { dir ->
+        val slide = Rules.slide(board, dir)
+        if (!slide.possible) null else gain(board, slide) + after(slide, dir, 1)
+    }
+
+    fun judge(board: IntArray, played: Dir): Verdict {
+        val values = values(board)
+        requireNotNull(values[played.ordinal]) { "Jugada imposible" }
+        val best = Dir.entries.filter { values[it.ordinal] != null }.maxBy { values[it.ordinal]!! }
+        val plain = Verdict(values, best, played, null, null)
+        if (plain.severity == Severity.GOOD) return plain
+        val (reason, detail) = explain(board, best, played)
+        return Verdict(values, best, played, reason, detail)
+    }
+
+    private fun gain(before: IntArray, slide: Slide) = (Rules.score(slide.board) - Rules.score(before)).toFloat()
+
+    private fun after(slide: Slide, dir: Dir, depth: Int): Float {
+        var total = 0f
+        var count = 0
+        val board = slide.board
+        for (line in 0 until 4) {
+            if (slide.lines shr line and 1 == 0) continue
+            val cell = Rules.cells[dir.ordinal][line][3]
+            for (card in 1..3) {
+                board[cell] = card
+                total += Rules.points(card) + if (depth == 0) evaluator.value(board) else bestFrom(board, depth - 1)
+                count++
+            }
+            board[cell] = 0
+        }
+        return total / count
+    }
+
+    private fun bestFrom(board: IntArray, depth: Int): Float = Dir.entries.maxOf { dir ->
+        val slide = Rules.slide(board, dir)
+        if (slide.possible) gain(board, slide) + after(slide, dir, depth) else 0f
+    }
+
+    private class Features(before: IntArray, dir: Dir) {
+        val slide = Rules.slide(before, dir)
+        private val b = slide.board
+        val merges = before.count { it > 0 } - b.count { it > 0 }
+        var pairs = 0
+            private set
+        val trapped = ArrayList<Int>()
+        val exits = Dir.entries.count { Rules.slide(b, it).possible }
+        val entries = Integer.bitCount(slide.lines)
+        val top = b.max()
+        val corner = top >= 5 && intArrayOf(0, 3, 12, 15).any { b[it] == top }
+
+        init {
+            for (i in 0 until 16) {
+                val v = b[i]
+                if (v == 0) continue
+                if (i % 4 < 3 && Rules.fits(v, b[i + 1])) pairs++
+                if (i < 12 && Rules.fits(v, b[i + 4])) pairs++
+                val around = buildList {
+                    if (i >= 4) add(b[i - 4]); if (i < 12) add(b[i + 4])
+                    if (i % 4 > 0) add(b[i - 1]); if (i % 4 < 3) add(b[i + 1])
+                }
+                if (around.all { it > maxOf(v, 3) }) trapped += v
+            }
+        }
+    }
+
+    private fun explain(board: IntArray, bestDir: Dir, playedDir: Dir): Pair<Reason, String> {
+        val best = Features(board, bestDir)
+        val mine = Features(board, playedDir)
+        fun n(count: Int, one: String, many: String) = if (count == 1) "1 $one" else "$count $many"
+        val options = listOf(
+            Triple(Reason.SPACE, (best.merges - mine.merges) * W_SPACE,
+                "Hacías ${n(best.merges, "unión", "uniones")} y no ${mine.merges}: quedaba más lugar."),
+            Triple(Reason.PAIRS, (best.pairs - mine.pairs) * W_PAIRS,
+                "Para la jugada siguiente quedaban ${n(best.pairs, "unión lista", "uniones listas")}; así quedan ${mine.pairs}."),
+            Triple(Reason.TRAPPED, (mine.trapped.size - best.trapped.size) * W_TRAPPED,
+                "Queda encerrado entre cartas mayores: ${mine.trapped.joinToString { Rules.face(it).toString() }}."),
+            Triple(Reason.CORNER, if (best.corner && !mine.corner) W_CORNER else 0f,
+                "El ${Rules.face(mine.top)} deja la esquina."),
+            Triple(Reason.EXITS, (best.exits - mine.exits) * W_EXITS,
+                "Antes de la carta nueva te quedan ${n(mine.exits, "dirección", "direcciones")}; con la otra, ${best.exits}."),
+            Triple(Reason.ENTRY, (best.entries - mine.entries) * W_ENTRY,
+                "Se mueve ${n(mine.entries, "línea", "líneas")} y no ${best.entries}: la carta nueva tiene menos lugares por donde entrar."),
+        )
+        val top = options.maxBy { it.second }
+        return if (top.second > 0f) top.first to top.third
+        else Reason.LOOKAHEAD to "La diferencia aparece una jugada después: mirá qué unión te queda disponible con cada opción."
+    }
+
+    private companion object {
+        // Costo medio de cada rasgo, por regresión en tools/validate.cpp.
+        const val W_SPACE = 1f
+        const val W_PAIRS = 1f
+        const val W_TRAPPED = 1f
+        const val W_CORNER = 1f
+        const val W_EXITS = 1f
+        const val W_ENTRY = 1f
+    }
+}
