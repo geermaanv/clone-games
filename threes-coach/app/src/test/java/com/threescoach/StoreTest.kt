@@ -1,0 +1,68 @@
+package com.threescoach
+
+import android.app.Application
+import java.io.StringWriter
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], application = Application::class)
+class StoreTest {
+    private val store = Store(RuntimeEnvironment.getApplication())
+    private val start = Rules.decode("1200000000000000")
+
+    @After fun close() = store.close()
+
+    private fun verdict(best: Float, played: Float, reason: Reason?) =
+        Verdict(listOf(best, played, null, null), Dir.LEFT, Dir.RIGHT, reason, reason?.title)
+
+    private fun play(game: Game, number: Int, board: IntArray, verdict: Verdict?) {
+        val after = Rules.slide(board, Dir.RIGHT).board.also { it[0] = 3 }
+        val id = store.addMove(game.id, number, board, Dir.RIGHT, 0, 3, after, "123")
+        verdict?.let { store.saveVerdict(id, it) }
+    }
+
+    @Test
+    fun resumesOpenGameAndFindsUnanalyzedMoves() {
+        val game = store.newGame(start, Deck(listOf(1, 2, 3, 1)), 0)
+        play(game, 1, start, null)
+        val open = store.openGame()!!
+        assertEquals(1, open.moves)
+        assertEquals("123", open.deck)
+        assertEquals(Rules.encode(Rules.slide(start, Dir.RIGHT).board.also { it[0] = 3 }), open.board)
+        assertEquals(1, store.unanalyzed().size)
+        assertTrue(store.finished().isEmpty())
+        store.abandon(game.id)
+        assertNull(store.openGame())
+        assertEquals(1, store.finished().size)
+    }
+
+    @Test
+    fun summarizesErrorsHabitsAndPractice() {
+        val game = store.newGame(start, Deck(), 0)
+        val other = Rules.decode("0012000000000000")
+        play(game, 1, start, verdict(100f, 70f, Reason.CORNER))
+        play(game, 2, other, verdict(100f, 85f, Reason.SPACE))
+        play(game, 3, start, verdict(100f, 99f, null))
+        val summary = store.game(game.id)!!
+        assertEquals(listOf(1, 1, 1), listOf(summary.good, summary.mistakes, summary.blunders))
+        assertEquals(33, summary.precision)
+        assertEquals(listOf(Reason.CORNER, Reason.SPACE), store.habits().map { it.reason })
+        assertEquals(listOf(66, 33), store.habits().map { it.share })
+
+        assertEquals(listOf(Rules.encode(start), Rules.encode(other)), store.toPractice().map { it.board })
+        store.solved(Rules.encode(start))
+        assertEquals(listOf(Rules.encode(other)), store.toPractice().map { it.board })
+
+        val csv = StringWriter().also(store::exportCsv).toString().lines()
+        assertEquals(5, csv.size)
+        assertTrue(csv[1].contains("derecha,izquierda,30,30,Sacás la carta más alta de la esquina,3"))
+    }
+}
