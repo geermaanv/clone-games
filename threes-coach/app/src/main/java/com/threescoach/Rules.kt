@@ -90,9 +90,16 @@ object Rules {
     }
 }
 
-/** Reparte las cartas. En las 155 de los videos entraron 66 unos, 65 doses y 24 treses, y ninguna mayor. */
+/**
+ * Reparte las cartas. El juego repone lo que falta: el peso de cada una es su tope menos las que hay en el tablero
+ * antes de deslizar. Ajustado con 150 jugadas de dos videos (ver README).
+ */
 class Dealer(private val random: Random = Random.Default) {
-    fun next(): Int = if (random.nextInt(7) == 0) 3 else 1 + random.nextInt(2)
+    fun next(before: IntArray): Int {
+        val weights = weights(before)
+        var x = random.nextInt(weights.sum())
+        return (1..3).first { x -= weights[it]; x < 0 }
+    }
 
     /** La partida empieza solo con un 1 y un 2, en casillas al azar. */
     fun deal(): IntArray = IntArray(16).also { board ->
@@ -106,7 +113,13 @@ class Dealer(private val random: Random = Random.Default) {
         Rules.cells[dir.ordinal][(0 until 4).filter { slide.open shr it and 1 == 1 }.random(random)][3]
 
     companion object {
-        /** Probabilidad de cada carta, en séptimos. */
-        val WEIGHTS = intArrayOf(0, 3, 3, 1)
+        private val LIMIT = intArrayOf(0, 4, 5, 4)
+
+        /** Peso de las cartas 1, 2 y 3 (en esas posiciones) según el tablero antes de deslizar. */
+        fun weights(before: IntArray): IntArray {
+            val left = LIMIT.copyOf()
+            for (rank in before) if (rank in 1..3 && left[rank] > 0) left[rank]--
+            return if (left.sum() > 0) left else LIMIT
+        }
     }
 }

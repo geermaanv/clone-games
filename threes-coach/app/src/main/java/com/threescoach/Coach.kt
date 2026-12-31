@@ -64,7 +64,6 @@ enum class Severity { GOOD, MISTAKE, BLUNDER }
 enum class Reason(val title: String, val tip: String) {
     SPACE("Llenás el tablero", "Antes de deslizar, contá cuántas uniones hace cada dirección. A igualdad, elegí la que más junta: cada unión es una casilla libre."),
     PAIRS("No preparás la próxima unión", "Antes de deslizar, imaginá cómo queda el tablero: buscá que un 1 quede frente a un 2, o dos iguales frente a frente. Sirve aunque haya huecos en el medio, porque las cartas van hasta chocar."),
-    CORNER("Sacás la carta más alta de la esquina", "Elegí una esquina para tu carta más alta y evitá las direcciones que la mueven. Ordená las demás de mayor a menor alrededor."),
     WASTE("Deslizás sin mover nada", "Si ninguna carta se mueve, igual entra una nueva y perdés un lugar. Mirá si esa dirección mueve o une algo antes de deslizar."),
     ENTRY("Dejás entrar la carta junto a las grandes", "La carta nueva entra por el lado opuesto al que deslizás, en cualquier línea con lugar. Evitá que caiga al lado de tus cartas de 12 o más."),
     LOOKAHEAD("No mirás la jugada siguiente", "A simple vista parecían iguales. Antes de deslizar, imaginá tu próxima jugada si entra un 1, un 2 o un 3."),
@@ -85,7 +84,7 @@ class Verdict(
 
     companion object {
         // Umbrales comprobados con tools/validate.cpp (ver README).
-        const val MISTAKE = 0.10f
+        const val MISTAKE = 0.15f
         const val BLUNDER = 0.20f
 
         fun severity(loss: Float) = when {
@@ -98,9 +97,12 @@ class Verdict(
 
 class Coach(private val evaluator: Evaluator) {
     /** Mira la jugada, la carta que puede entrar y la mejor respuesta. */
-    fun values(board: IntArray): List<Float?> = Dir.entries.map { dir ->
-        val slide = Rules.slide(board, dir)
-        if (!slide.possible) null else gain(board, slide) + after(slide, dir, 1)
+    fun values(board: IntArray): List<Float?> {
+        val cards = Dealer.weights(board)
+        return Dir.entries.map { dir ->
+            val slide = Rules.slide(board, dir)
+            if (!slide.possible) null else gain(board, slide) + after(slide, dir, cards, 1)
+        }
     }
 
     fun judge(board: IntArray, played: Dir): Verdict {
@@ -115,7 +117,7 @@ class Coach(private val evaluator: Evaluator) {
 
     private fun gain(before: IntArray, slide: Slide) = (Rules.score(slide.board) - Rules.score(before)).toFloat()
 
-    private fun after(slide: Slide, dir: Dir, depth: Int): Float {
+    private fun after(slide: Slide, dir: Dir, cards: IntArray, depth: Int): Float {
         var total = 0f
         var weight = 0
         val board = slide.board
@@ -123,19 +125,23 @@ class Coach(private val evaluator: Evaluator) {
             if (slide.open shr line and 1 == 0) continue
             val cell = Rules.cells[dir.ordinal][line][3]
             for (card in 1..3) {
+                if (cards[card] == 0) continue
                 board[cell] = card
                 val value = Rules.points(card) + if (depth == 0) evaluator.value(board) else bestFrom(board, depth - 1)
-                total += value * Dealer.WEIGHTS[card]
-                weight += Dealer.WEIGHTS[card]
+                total += value * cards[card]
+                weight += cards[card]
             }
             board[cell] = 0
         }
         return total / weight
     }
 
-    private fun bestFrom(board: IntArray, depth: Int): Float = Dir.entries.maxOf { dir ->
-        val slide = Rules.slide(board, dir)
-        if (slide.possible) gain(board, slide) + after(slide, dir, depth) else 0f
+    private fun bestFrom(board: IntArray, depth: Int): Float {
+        val cards = Dealer.weights(board)
+        return Dir.entries.maxOf { dir ->
+            val slide = Rules.slide(board, dir)
+            if (slide.possible) gain(board, slide) + after(slide, dir, cards, depth) else 0f
+        }
     }
 
     private class Features(before: IntArray, dir: Dir) {
@@ -148,8 +154,6 @@ class Coach(private val evaluator: Evaluator) {
         val crowding = (0 until 4).filter { slide.open shr it and 1 == 1 }.map { line ->
             neighbors(b, Rules.cells[dir.ordinal][line][3]).count { it >= 5 }
         }.average().toFloat()
-        val top = b.max()
-        val corner = top >= 5 && intArrayOf(0, 3, 12, 15).any { b[it] == top }
 
         init {
             for (i in 0 until 16) {
@@ -173,8 +177,6 @@ class Coach(private val evaluator: Evaluator) {
                 "Podías hacer ${n(best.merges, "unión", "uniones")}, e hiciste ${mine.merges}: quedaba más lugar."),
             Triple(Reason.PAIRS, (best.pairs - mine.pairs) * W_PAIRS,
                 "Para la jugada siguiente podías dejar ${n(best.pairs, "unión lista", "uniones listas")}, y dejaste ${mine.pairs}."),
-            Triple(Reason.CORNER, if (best.corner && !mine.corner) W_CORNER else 0f,
-                "El ${Rules.face(mine.top)} deja la esquina."),
             Triple(Reason.WASTE, if (best.slide.moved && !mine.slide.moved) W_WASTE else 0f,
                 "No se movió ninguna carta y entró una nueva."),
             Triple(Reason.ENTRY, (mine.crowding - best.crowding) * W_ENTRY,
@@ -194,10 +196,9 @@ class Coach(private val evaluator: Evaluator) {
         }
 
         // Costo medio de cada rasgo, por regresión en tools/validate.cpp.
-        const val W_SPACE = 0.0091f
-        const val W_PAIRS = 0.0493f
-        const val W_CORNER = 0.0098f
-        const val W_WASTE = 0.0486f
-        const val W_ENTRY = 0.0360f
+        const val W_SPACE = 0.0008f
+        const val W_PAIRS = 0.0375f
+        const val W_WASTE = 0.0416f
+        const val W_ENTRY = 0.0377f
     }
 }

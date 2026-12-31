@@ -113,7 +113,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         val now = play ?: return null
         val slide = Rules.slide(now.board, dir)
         if (now.over || !slide.possible) return null
-        val card = dealer.next()
+        val card = dealer.next(now.board)
         val cell = dealer.entry(slide, dir)
         val board = slide.board.copyOf().also { it[cell] = card }
         val number = now.game.moves + 1

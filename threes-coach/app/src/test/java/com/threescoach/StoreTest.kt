@@ -44,6 +44,16 @@ class StoreTest {
     }
 
     @Test
+    fun upgradeKeepsMovesAndClearsOldVerdicts() {
+        val game = store.newGame(start, 0)
+        play(game, 1, start, verdict(100f, 70f, Reason.PAIRS))
+        store.writableDatabase.execSQL("UPDATE moves SET reason = 'CORNER'")
+        store.onUpgrade(store.writableDatabase, 2, 3)
+        assertEquals(1, store.unanalyzed().size)
+        assertEquals(1, store.game(game.id)!!.moves)
+    }
+
+    @Test
     fun findsTheDirectionThePlayerMisses() {
         val game = store.newGame(start, 0)
         repeat(7) { play(game, it + 1, start, verdict(100f, 70f, Reason.PAIRS)) }
@@ -56,14 +66,14 @@ class StoreTest {
     fun summarizesErrorsHabitsAndPractice() {
         val game = store.newGame(start, 0)
         val other = Rules.decode("0012000000000000")
-        play(game, 1, start, verdict(100f, 70f, Reason.CORNER))
-        play(game, 2, other, verdict(100f, 85f, Reason.SPACE))
+        play(game, 1, start, verdict(100f, 70f, Reason.PAIRS))
+        play(game, 2, other, verdict(100f, 83f, Reason.SPACE))
         play(game, 3, start, verdict(100f, 99f, null))
         val summary = store.game(game.id)!!
         assertEquals(listOf(1, 1, 1), listOf(summary.good, summary.mistakes, summary.blunders))
         assertEquals(33, summary.precision)
-        assertEquals(listOf(Reason.CORNER, Reason.SPACE), store.habits().map { it.reason })
-        assertEquals(listOf(66, 33), store.habits().map { it.share })
+        assertEquals(listOf(Reason.PAIRS, Reason.SPACE), store.habits().map { it.reason })
+        assertEquals(listOf(63, 36), store.habits().map { it.share })
 
         assertEquals(listOf(Rules.encode(start), Rules.encode(other)), store.toPractice().map { it.board })
         store.solved(Rules.encode(start))
@@ -71,6 +81,6 @@ class StoreTest {
 
         val csv = StringWriter().also(store::exportCsv).toString().lines()
         assertEquals(5, csv.size)
-        assertTrue(csv[1].contains("derecha,izquierda,30,30,Sacás la carta más alta de la esquina,3"))
+        assertTrue(csv[1].contains("derecha,izquierda,30,30,No preparás la próxima unión,3"))
     }
 }

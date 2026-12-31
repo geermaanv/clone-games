@@ -28,6 +28,7 @@ class RulesTest {
             val slide = Rules.slide(Rules.decode(before), Dir.entries[dir.toInt()])
             val entries = Rules.cells[dir.toInt()].filterIndexed { line, _ -> slide.open shr line and 1 == 1 }.map { it[3] }
             assertTrue(row, cell.toInt() in entries)
+            assertTrue(row, Dealer.weights(Rules.decode(before))[card.toInt()] > 0)
             assertEquals(row, after, Rules.encode(slide.board.also { it[cell.toInt()] = card.toInt() }))
         }
     }
@@ -50,12 +51,17 @@ class RulesTest {
     }
 
     @Test
-    fun dealsOneAndTwoAndOnlySmallCards() {
+    fun dealerRefillsWhatIsMissing() {
         val dealer = Dealer(Random(1))
         assertEquals(listOf(1, 2), dealer.deal().filter { it > 0 }.sorted())
-        val counts = List(7000) { dealer.next() }.groupingBy { it }.eachCount()
-        assertEquals(setOf(1, 2, 3), counts.keys)
-        assertEquals(1000.0, counts[3]!!.toDouble(), 120.0)
+        fun counts(b: IntArray) = List(8000) { dealer.next(b) }.groupingBy { it }.eachCount()
+        // Hay cuatro 1 y cuatro 3: solo puede entrar un 2.
+        assertEquals(setOf(2), counts(board(1, 1, 1, 1, 3, 3, 3, 3, 0, 0, 0, 0, 0, 0, 0, 0)).keys)
+        // Faltan tres 1, cuatro 2 y un 3.
+        val some = counts(board(1, 2, 3, 3, 3, 6, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0))
+        assertEquals(3000.0, some[1]!!.toDouble(), 200.0)
+        assertEquals(4000.0, some[2]!!.toDouble(), 200.0)
+        assertEquals(1000.0, some[3]!!.toDouble(), 150.0)
     }
 
     @Test

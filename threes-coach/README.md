@@ -25,7 +25,14 @@ Reconstruidas cuadro por cuadro de dos videos de partidas reales. Las 150 jugada
 - **Deslizar cuenta aunque nada se mueva:** igual entra una carta. La partida termina con el tablero lleno y sin uniones.
 - Un 3 vale 3 puntos, un 6 vale 9, un 12 vale 27 y así. Los 1 y 2 no suman.
 
-Estimado: en las 155 cartas de los videos entraron 66 unos, 65 doses y 24 treses, y ninguna mayor. La app usa 3/7, 3/7 y 1/7.
+### Reparto de cartas
+
+El fabricante no lo documenta. En los videos el juego repone lo que falta: el peso de cada carta es un tope menos las
+que ya hay en el tablero antes de deslizar. Los topes que mejor ajustan son 4 para el 1, 5 para el 2 y 4 para el 3.
+
+- Con 4 o más treses en el tablero no entró ningún 3 en 52 jugadas; con cuatro 1, ningún 1 en 10.
+- Entraron 63 unos, 63 doses y 24 treses; el modelo espera 57,7, 63,1 y 29,2.
+- Nunca entró una carta mayor que 3, con hasta un 96 en el tablero. Más allá de 96 no hay datos.
 
 ## Cómo juzga una jugada
 
@@ -33,18 +40,21 @@ Estimado: en las 155 cartas de los videos entraron 66 unos, 65 doses y 24 treses
 la próxima carta. Para cada dirección, `Coach.kt` promedia las cartas y casillas de entrada posibles y la mejor
 respuesta. El costo es la diferencia con la mejor dirección.
 
-`tools/validate.cpp` lo comprueba con 60 jugadas de principiante por fila, simulando 220 partidas desde cada opción. Las
-partidas simuladas usan el mismo evaluador para jugar, así que no es una prueba independiente:
+`tools/validate.cpp` lo comprueba simulando unas 200 partidas desde cada opción, con 60 a 200 jugadas de principiante
+por fila. Las partidas simuladas usan el mismo evaluador para jugar, así que no es una prueba independiente:
 
 | Costo estimado | Resultó peor al simular | Pérdida simulada |
 |---|---|---|
-| 0 a 2% | 53% | 1,5% |
-| 2 a 5% | 48% | -0,3% |
-| 5 a 10% | 48% | 1,3% |
-| 10 a 20% | 68% | 5,4% |
-| más de 20% | 92% | 31,6% |
+| 0 a 2% | 62% | 2,0% |
+| 2 a 5% | 55% | -0,4% |
+| 5 a 10% | 62% | 3,8% |
+| 10 a 15% | 57% | 2,4% |
+| 15 a 20% | 65% | 5,5% |
+| 20 a 30% | 79% | 9,5% |
+| más de 20% | 88% | 37,8% |
 
-Por eso la app marca error leve desde 10% y grave desde 20%. Por debajo, la diferencia es demasiado chica para corregirla.
+Por eso la app marca error leve desde 15% y grave desde 20%. El porcentaje estimado exagera la pérdida real: sirve para
+ordenar errores, no como medida exacta.
 
 El motivo de cada error es una heurística: elige el rasgo del tablero que más distingue tu jugada de la recomendada.
 
@@ -54,16 +64,22 @@ El motivo de cada error es una heurística: elige el rasgo del tablero que más 
 
 | Estrategia | Media | Mediana |
 |---|---|---|
-| Al azar | 165 | 138 |
-| Solo unir lo más posible | 267 | 192 |
-| Unir y dejar uniones listas | 658 | 399 |
-| Todas las reglas | 771 | 429 |
-| Todas, sin dejar uniones listas | 314 | 219 |
-| Todas, sin unir | 470 | 366 |
-| Todas, sin cuidar la entrada de la carta nueva | 695 | 405 |
-| Todas, sin mantener la más alta en una esquina | 764 | 423 |
+| Al azar | 265 | 210 |
+| Solo unir lo más posible | 531 | 420 |
+| Unir y dejar uniones listas | 2.351 | 2.514 |
+| Todas las reglas | 3.259 | 3.060 |
+| Todas, sin dejar uniones listas | 909 | 729 |
+| Todas, sin unir | 1.115 | 978 |
+| Todas, sin cuidar la entrada de la carta nueva | 2.411 | 2.562 |
+| Todas, sin mantener la más alta en una esquina | 3.305 | 3.072 |
 
-El evaluador promedia unos 1.000 puntos por partida.
+El evaluador, jugando 2.000 partidas con una restricción cada vez:
+
+| Restricción | Media | Mediana |
+|---|---|---|
+| Ninguna | 43.144 | 29.352 |
+| Mayor fija arriba a la izquierda | 39.538 | 27.864 |
+| Nunca abajo si hay otra | 23.128 | 21.033 |
 
 ## Compilar y probar
 
