@@ -45,10 +45,14 @@ val EnteredColor = Color(0xFFFFC21A)
 /** Proporción del tablero del juego original. */
 const val BOARD_RATIO = 521f / 697f
 
-private const val SLIDE_MS = 170f
-private const val MERGE_MS = 190f
+// Tiempos medidos en el video. En una unión, la carta de adelante se aplasta mientras viaja, la otra llega encima
+// y se desvanece, y después se abre la nueva.
+private const val SQUASH_MS = 80f
+private const val SLIDE_MS = 160f
+private const val FADE_MS = 240f
+private const val OPEN_MS = 290f
 private const val ENTER_MS = 330f
-private const val TOTAL_MS = SLIDE_MS + MERGE_MS
+private const val TOTAL_MS = 390f
 
 private class CardColors(val face: Color, val edge: Color, val text: Color)
 
@@ -95,22 +99,28 @@ fun BoardView(
 
         val ms = clock.value
         val moving = step != null && slide != null && ms < TOTAL_MS
+        fun flat(rank: Int, at: Offset, height: Float) =
+            scale(1f, height.coerceAtLeast(0.03f), at + Offset(card.width / 2, card.height / 2)) {
+                // Como en el original, las de una cifra pierden el número al aplastarse.
+                drawCard(measurer, rank, at, card, unit, blank = Rules.face(rank) < 10)
+            }
         if (step != null && slide != null && moving && ms < SLIDE_MS) {
             val t = FastOutSlowInEasing.transform(ms / SLIDE_MS)
-            for (i in 0 until 16) {
-                val to = slide.target[i]
-                if (to < 0) continue
-                drawCard(measurer, step.before[i], corner(i) + (corner(to) - corner(i)) * t, card, unit)
+            // Desde la pared: la primera que llega a una casilla con unión es la que se aplasta, debajo de la otra.
+            val order = Rules.cells[step.dir.ordinal].flatMap { it.asList() }.filter { slide.target[it] >= 0 }
+            val front = order.filter { slide.target[it] in slide.merges }.distinctBy { slide.target[it] }.toSet()
+            for (i in front + order) {
+                val at = corner(i) + (corner(slide.target[i]) - corner(i)) * t
+                if (i !in front) drawCard(measurer, step.before[i], at, card, unit)
+                else if (ms < SQUASH_MS) flat(step.before[i], at, 1 - ms / SQUASH_MS)
             }
         } else {
             for (i in 0 until 16) {
                 if (board[i] == 0 || moving && i == step!!.cell) continue
                 if (moving && i in slide!!.merges) {
-                    // La unión da vuelta la carta: se aplasta en blanco y reaparece con el número nuevo.
-                    val t = (ms - SLIDE_MS) / MERGE_MS
-                    scale(1f, abs(1 - 2 * t).coerceAtLeast(0.03f), corner(i) + Offset(card.width / 2, card.height / 2)) {
-                        drawCard(measurer, if (t < 0.5f) 3 else board[i], corner(i), card, unit, blank = t < 0.5f)
-                    }
+                    val last = Rules.cells[step!!.dir.ordinal].flatMap { it.asList() }.last { slide.target[it] == i }
+                    if (ms < FADE_MS) drawCard(measurer, step.before[last], corner(i), card, unit, alpha = 1 - (ms - SLIDE_MS) / (FADE_MS - SLIDE_MS))
+                    if (ms > OPEN_MS) flat(board[i], corner(i), (ms - OPEN_MS) / (TOTAL_MS - OPEN_MS))
                 } else {
                     drawCard(measurer, board[i], corner(i), card, unit, scores)
                 }
