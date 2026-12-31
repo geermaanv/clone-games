@@ -18,11 +18,11 @@ class RulesTest {
         assertTrue(Rules.over(end))
     }
 
-    /** 65 jugadas leídas cuadro por cuadro de un video del juego original. */
+    /** 150 jugadas leídas cuadro por cuadro de dos videos del juego original. */
     @Test
     fun replaysOriginalGame() {
         val moves = javaClass.getResource("/video.csv")!!.readText().lines().filter { it.isNotBlank() && !it.startsWith("#") }
-        assertEquals(65, moves.size)
+        assertEquals(150, moves.size)
         moves.forEach { row ->
             val (before, dir, cell, card, after) = row.split(",")
             val slide = Rules.slide(Rules.decode(before), Dir.entries[dir.toInt()])

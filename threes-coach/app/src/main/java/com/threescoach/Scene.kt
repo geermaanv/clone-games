@@ -37,9 +37,9 @@ fun Scene(top: Int) {
     }
     Canvas(Modifier.fillMaxSize()) {
         val horizon = size.height * 0.097f
-        drawRect(Color(0xFF6EC1EC), size = Size(size.width, horizon))
+        drawRect(Color(0xFF78CBEB), size = Size(size.width, horizon))
         drawRect(
-            Brush.verticalGradient(0f to Color(0xFFBFDC75), 0.6f to Color(0xFFA0C767), 1f to Color(0xFF7DB044), startY = horizon, endY = size.height),
+            Brush.verticalGradient(0f to Color(0xFFC1E67A), 0.68f to Color(0xFF9DCF60), 1f to Color(0xFF86C04E), startY = horizon, endY = size.height),
             Offset(0f, horizon), Size(size.width, size.height - horizon),
         )
         scene {

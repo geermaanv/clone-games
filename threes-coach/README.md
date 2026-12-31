@@ -14,7 +14,7 @@ que registra cada jugada y muestra qué errores te cuestan más.
 
 ## Reglas
 
-Reconstruidas cuadro por cuadro de un video de una partida real. Las 65 jugadas que se pudieron leer completas están en
+Reconstruidas cuadro por cuadro de dos videos de partidas reales. Las 150 jugadas que se pudieron leer completas están en
 `app/src/test/resources/video.csv` y la prueba `replaysOriginalGame` las reproduce.
 
 - Empieza solo con un 1 y un 2. No muestra la próxima carta y el puntaje aparece recién al final.
@@ -24,7 +24,7 @@ Reconstruidas cuadro por cuadro de un video de una partida real. Las 65 jugadas 
 - **Deslizar cuenta aunque nada se mueva:** igual entra una carta. La partida termina con el tablero lleno y sin uniones.
 - Un 3 vale 3 puntos, un 6 vale 9, un 12 vale 27 y así. Los 1 y 2 no suman.
 
-Estimado: en las 70 cartas del video entraron 32 unos, 28 doses y 10 treses, y ninguna mayor. La app usa 3/7, 3/7 y 1/7.
+Estimado: en las 155 cartas de los videos entraron 66 unos, 65 doses y 24 treses, y ninguna mayor. La app usa 3/7, 3/7 y 1/7.
 
 ## Cómo juzga una jugada
 

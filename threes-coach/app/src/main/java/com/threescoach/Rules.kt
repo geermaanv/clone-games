@@ -25,7 +25,7 @@ class Slide(
 }
 
 /**
- * Reglas del Threes de Odd Nugget Studio, reconstruidas de un video de una partida (ver README).
+ * Reglas del Threes de Odd Nugget Studio, reconstruidas de dos videos (ver README).
  * Un tablero son 16 rangos: 0 vacío, 1, 2, 3 = carta 3, 4 = 6, 5 = 12, ... 14 = 6144.
  */
 object Rules {
@@ -90,7 +90,7 @@ object Rules {
     }
 }
 
-/** Reparte las cartas. En las 70 del video entraron 32 unos, 28 doses y 10 treses, y ninguna mayor. */
+/** Reparte las cartas. En las 155 de los videos entraron 66 unos, 65 doses y 24 treses, y ninguna mayor. */
 class Dealer(private val random: Random = Random.Default) {
     fun next(): Int = if (random.nextInt(7) == 0) 3 else 1 + random.nextInt(2)
 

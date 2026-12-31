@@ -92,9 +92,17 @@ class ScreensTest {
     @Test
     fun gameOver() {
         var reviewed = 0L
-        show("over") {
-            PlayScreen(Play(game(7, 207), Rules.decode(ended), over = true, highScore = 450), null, true, true, true, {}, {}, {}, { reviewed = it }, {}, {}, {})
+        rule.mainClock.autoAdvance = false
+        lateinit var view: View
+        rule.setContent {
+            view = LocalView.current
+            CoachTheme { PlayScreen(Play(game(7, 207), Rules.decode(ended), over = true, highScore = 450), null, true, true, true, {}, {}, {}, { reviewed = it }, {}, {}, {}) }
         }
+        rule.mainClock.advanceTimeBy(2200)
+        save(view, "over1")
+        rule.mainClock.autoAdvance = true
+        rule.waitForIdle()
+        save(view, "over2")
         rule.onNodeWithText("Ver mis errores").performClick()
         assertEquals(7L, reviewed)
     }

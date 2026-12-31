@@ -19,6 +19,8 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Fill
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.contentDescription
@@ -49,10 +51,11 @@ private const val TOTAL_MS = SLIDE_MS + MERGE_MS
 
 private class CardColors(val face: Color, val edge: Color, val text: Color)
 
-private val blue = CardColors(Color(0xFF4A8DB2), Color(0xFF26526E), Color.White)
-private val red = CardColors(Color(0xFFF8686A), Color(0xFF963C3E), Color.White)
+private val blue = CardColors(Color(0xFF5293B1), Color(0xFF2E5B73), Color.White)
+private val red = CardColors(Color(0xFFEB586B), Color(0xFF96394A), Color.White)
 private val cream = CardColors(Color(0xFFF7FFDB), Color(0xFF969984), Ink)
-private val gray = CardColors(Color(0xFF9A9A9A), Color(0xFF6C6C6C), Color.White)
+private val gray = CardColors(Color(0xFF808080), Color(0xFF4A4B49), Color.White)
+private val pale = CardColors(Color(0xFFE8E6E7), Color(0xFF7F7F7F), Ink)
 
 /**
  * Tablero 4×4. Con `onMove` acepta deslizamientos y anima `step`. `played` y `best` dibujan flechas de comparación;
@@ -126,7 +129,7 @@ private fun DrawScope.drawCard(
     scores: Boolean = false, blank: Boolean = false, alpha: Float = 1f,
 ) {
     val c = when {
-        scores && rank < 3 -> gray
+        scores -> if (rank < 3) gray else pale
         rank == 1 -> blue
         rank == 2 -> red
         else -> cream
@@ -138,11 +141,13 @@ private fun DrawScope.drawCard(
     val label = Rules.face(rank).toString()
     val fontSize = floatArrayOf(96f, 78f, 60f, 46f)[label.length - 1] * unit
     val text = measurer.measure(label, TextStyle(fontFamily = Dosis, fontWeight = FontWeight.ExtraBold, fontSize = fontSize.toSp()), maxLines = 1, softWrap = false)
-    val y = at.y + (card.height - 10 * unit - text.size.height) / 2 + if (scores && rank >= 3) 9 * unit else 0f
+    val y = at.y + (card.height - 10 * unit - text.size.height) / 2
     drawText(text, c.text, Offset(at.x + (card.width - text.size.width) / 2, y), alpha)
     if (scores && rank >= 3) {
-        val plus = measurer.measure("+${Rules.points(rank)}", TextStyle(fontFamily = Dosis, fontWeight = FontWeight.ExtraBold, fontSize = (25 * unit).toSp()))
-        drawText(plus, Color(0xFFB7701F), Offset(at.x + (card.width - plus.size.width) / 2, at.y + 5 * unit))
+        val plus = measurer.measure("+${Rules.points(rank)}", TextStyle(fontFamily = Dosis, fontWeight = FontWeight.ExtraBold, fontSize = (30 * unit).toSp()))
+        val corner = Offset(at.x + (card.width - plus.size.width) / 2, at.y - 12 * unit)
+        drawText(plus, Color(0xFF6B4A00), corner, drawStyle = Stroke(5 * unit))
+        drawText(plus, Color(0xFFFFD21F), corner, drawStyle = Fill)
     }
 }
 

@@ -22,7 +22,7 @@ typedef array<uint8_t, 16> Board;
 static const int CAP = 12; // rangos 11+ comparten entrada: 768 en adelante
 static int cells[4][4][4]; // dir, línea, posición desde la pared
 static float SCORE[16];
-static const float CHANCE[4] = {0, 3 / 7.f, 3 / 7.f, 1 / 7.f}; // frecuencia vista: 32 unos, 28 doses y 10 treses en 70 cartas
+static const float CHANCE[4] = {0, 3 / 7.f, 3 / 7.f, 1 / 7.f}; // frecuencia vista: 66 unos, 65 doses y 24 treses en 155 cartas
 
 static inline bool fits(int a, int b) { return (a + b == 3 && a && b) || (a >= 3 && a == b); }
 static inline int joined(int a, int b) { return a < 3 ? 3 : min(a + 1, 14); }

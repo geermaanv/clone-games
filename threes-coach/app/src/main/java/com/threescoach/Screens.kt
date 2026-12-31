@@ -1,5 +1,8 @@
 package com.threescoach
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -31,6 +34,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -44,6 +48,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -129,7 +135,7 @@ private fun Panel(modifier: Modifier = Modifier, content: @Composable ColumnScop
 private fun Big(text: String, color: Color = Color(0xFF2F6888), onClick: () -> Unit) = Button(
     onClick, Modifier.fillMaxWidth().heightIn(min = 54.dp), shape = RoundedCornerShape(12.dp),
     colors = ButtonDefaults.buttonColors(containerColor = color),
-) { Text(text, fontWeight = FontWeight.Bold) }
+) { Text(text, fontFamily = Dosis, fontSize = 21.sp) }
 
 @Composable
 private fun Chip(text: String, onClick: () -> Unit) = Text(
@@ -143,6 +149,9 @@ private fun Header(title: String, onBack: () -> Unit) = Row(Modifier.fillMaxWidt
     TextButton(onBack) { Text("← Volver", color = Ink) }
     Text(title, fontFamily = Dosis, fontSize = 26.sp)
 }
+
+/** Duración del cierre de la partida, en milisegundos. */
+private const val END_MS = 3000f
 
 /** Tablero más chico, para que la explicación entre en la misma pantalla. */
 private val smallBoard = Modifier.fillMaxWidth(0.8f)
@@ -169,25 +178,34 @@ fun PlayScreen(
         }
     }
     if (play == null) return@BoxWithConstraints
-    // Como en el original, el puntaje recién aparece al terminar.
+    // Cierre como en el original: aviso, cartas grises, puntaje que cuenta y recién después los botones.
+    val end = remember(play.game.id) { Animatable(0f) }
+    LaunchedEffect(play.over) { if (play.over) end.animateTo(END_MS, tween(END_MS.toInt(), easing = LinearEasing)) }
+    val graded = play.over && end.value > 900
     if (play.over) {
-        Column(Modifier.align(Alignment.TopCenter).height(boardTop).padding(bottom = 10.dp), Arrangement.Bottom, Alignment.CenterHorizontally) {
-            Text("RÉCORD - ${numbers.format(play.highScore)}", fontFamily = Dosis, fontSize = 22.sp)
-            Text("PUNTAJE - ${numbers.format(play.game.score)}", fontFamily = Dosis, fontSize = 30.sp)
+        val counted = (play.game.score * ((end.value - 900) / 900).coerceIn(0f, 1f)).toInt()
+        Box(Modifier.align(Alignment.TopCenter).height(boardTop).padding(bottom = 12.dp), Alignment.BottomCenter) {
+            Column(
+                Modifier.background(Color(0xE6FFFFFF), RoundedCornerShape(5.dp)).padding(horizontal = 28.dp, vertical = 5.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Text("RÉCORD - ${numbers.format(play.highScore)}", fontFamily = Dosis, fontSize = 19.sp)
+                Text("PUNTAJE - ${numbers.format(counted)}", fontFamily = Dosis, fontSize = 19.sp)
+            }
         }
     }
     Column(Modifier.align(Alignment.TopCenter).padding(top = boardTop), horizontalAlignment = Alignment.CenterHorizontally) {
-        BoardView(play.board, Modifier.width(boardWidth), step = play.step, scores = play.over, onMove = if (play.over) null else onMove)
+        BoardView(play.board, Modifier.width(boardWidth), step = play.step, scores = graded, onMove = if (play.over) null else onMove)
         Column(
             Modifier.width(boardWidth).padding(top = 10.dp).verticalScroll(rememberScrollState()).navigationBarsPadding(),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             when {
-                play.over -> Panel {
-                    Text("SIN MOVIMIENTOS", Modifier.fillMaxWidth(), fontFamily = Dosis, fontSize = 22.sp, textAlign = TextAlign.Center)
-                    Big("Ver mis errores") { onReview(play.game.id) }
-                    Big("Jugar de nuevo", Color(0xFFD9484A), onNew)
-                }
+                play.over -> Text(
+                    "SIN MOVIMIENTOS",
+                    Modifier.padding(top = 24.dp).background(Color.White, RoundedCornerShape(10.dp)).padding(horizontal = 18.dp, vertical = 8.dp),
+                    fontFamily = Dosis, fontSize = 20.sp,
+                )
                 confirm -> Panel {
                     Text("¿Abandonar esta partida? Queda guardada en el registro.")
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -205,6 +223,17 @@ fun PlayScreen(
                 }
                 !warnings -> Chip("Avisarme los errores graves", onWarnings)
             }
+        }
+    }
+    val shade = ((end.value - 2600) / (END_MS - 2600)).coerceIn(0f, 1f)
+    if (play.over && shade > 0) {
+        Column(
+            Modifier.fillMaxSize().graphicsLayer { alpha = shade }.background(Color(0xBF10160A)).pointerInput(Unit) {}.padding(horizontal = 48.dp),
+            Arrangement.spacedBy(14.dp, Alignment.CenterVertically), Alignment.CenterHorizontally,
+        ) {
+            Text("PUNTAJE - ${numbers.format(play.game.score)}", color = Color.White, fontFamily = Dosis, fontSize = 34.sp)
+            Big("Ver mis errores") { onReview(play.game.id) }
+            Big("Jugar de nuevo", Color(0xFFE95570), onNew)
         }
     }
 }
