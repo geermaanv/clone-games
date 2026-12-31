@@ -74,6 +74,21 @@ class StoreTest {
     }
 
     @Test
+    fun findsTheCardThatEnteredBeforeAMove() {
+        val game = store.newGame(start, 0)
+        val slide = Rules.slide(start, Dir.LEFT)
+        fun next(cell: Int) = slide.board.copyOf().also { it[cell] = 3 }
+        val (a, b) = slide.board.indices.filter { slide.board[it] == 0 }
+        store.addMove(game.id, 1, start, Dir.LEFT, a, 3, next(a))
+        store.addMove(game.id, 2, next(a), Dir.UP, 0, 1, start)
+        repeat(2) { store.undo(game.id) }
+        store.addMove(game.id, 1, start, Dir.LEFT, b, 3, next(b))
+        store.addMove(game.id, 2, next(b), Dir.UP, 0, 1, start)
+        assertEquals(listOf(null, b), store.moves(game.id).map(store::enteredBefore))
+        assertEquals(listOf(null, a), store.undone(game.id).map(store::enteredBefore))
+    }
+
+    @Test
     fun findsTheDirectionThePlayerMisses() {
         val game = store.newGame(start, 0)
         repeat(7) { play(game, it + 1, start, verdict(100f, 70f, Reason.PAIRS)) }

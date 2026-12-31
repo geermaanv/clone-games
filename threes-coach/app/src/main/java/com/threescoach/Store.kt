@@ -172,6 +172,14 @@ class Store(context: Context) : SQLiteOpenHelper(context, "threes-coach.db", nul
             GROUP BY board ORDER BY loss DESC LIMIT $limit""",
     ) { it.move() }
 
+    /** Casilla donde entró la carta que llevó a la posición de `move`, aunque una de las dos se haya deshecho. */
+    fun enteredBefore(move: Move): Int? =
+        query("SELECT * FROM moves WHERE game_id = ${move.gameId} AND id < ${move.id} ORDER BY id DESC") { it.move() }.firstOrNull {
+            val after = Rules.slide(Rules.decode(it.board), it.dir).board
+            after[it.cell] = it.card
+            Rules.encode(after) == move.board
+        }?.cell
+
     fun solved(board: String) = writableDatabase.execSQL("UPDATE moves SET practiced = 1 WHERE board = ?", arrayOf(board))
 
     fun exportCsv(out: Writer) {

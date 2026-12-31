@@ -42,6 +42,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -203,7 +204,7 @@ fun PlayScreen(
         }
     }
     Column(Modifier.align(Alignment.TopCenter).padding(top = boardTop), horizontalAlignment = Alignment.CenterHorizontally) {
-        BoardView(play.board, Modifier.width(boardWidth), step = play.step, scores = graded, onMove = if (play.over) null else onMove)
+        BoardView(play.board, Modifier.width(boardWidth), step = play.step, scores = graded, entered = if (warning != null) play.step?.cell else null, onMove = if (play.over) null else onMove)
         Column(
             Modifier.width(boardWidth).padding(top = 10.dp).verticalScroll(rememberScrollState()).navigationBarsPadding(),
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -334,14 +335,26 @@ private fun Explanation(played: Dir, best: Dir, loss: Float, severity: Severity,
 }
 
 @Composable
+private fun EnteredLegend() = Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    Canvas(Modifier.size(14.dp, 18.dp)) {
+        drawRoundRect(Ink, cornerRadius = CornerRadius(4.dp.toPx()), style = Stroke(4.dp.toPx()))
+        drawRoundRect(EnteredColor, cornerRadius = CornerRadius(4.dp.toPx()), style = Stroke(2.5.dp.toPx()))
+    }
+    Text("Última ficha que entró", style = MaterialTheme.typography.bodySmall)
+}
+
+@Composable
 fun ReplayScreen(replay: Replay, onBack: () -> Unit, onSeek: (Int) -> Unit) = Meadow {
     val move = replay.move
     val errors = replay.moves.indices.filter { replay.moves[it].severity != Severity.GOOD }
     Header("${numbers.format(replay.game.score)} puntos", onBack)
     Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        BoardView(Rules.decode(move.board), smallBoard, played = move.dir, best = move.best)
+        // La que entró con la jugada anterior; en la primera jugada no hay.
+        val entered = replay.moves.getOrNull(replay.index - 1)?.cell
+        BoardView(Rules.decode(move.board), smallBoard, played = move.dir, best = move.best, entered = entered)
         Panel {
             Text("Jugada ${move.number} de ${replay.moves.size}", style = MaterialTheme.typography.labelLarge)
+            if (entered != null) EnteredLegend()
             if (move.best == null) Text("Todavía sin analizar") else Explanation(move.dir, move.best, move.loss, move.severity, move.reason, move.detail)
         }
         Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
@@ -372,11 +385,12 @@ fun PracticeScreen(practice: Practice, onBack: () -> Unit, onAnswer: (Dir) -> Un
         val verdict = practice.verdict
         val board = remember(move.id) { Rules.decode(move.board) }
         BoardView(
-            board, smallBoard, played = verdict?.played, best = verdict?.best,
+            board, smallBoard, played = verdict?.played, best = verdict?.best, entered = practice.entered[move.id],
             onMove = if (verdict == null) onAnswer else null,
         )
         Panel {
             Text("${practice.index + 1} de ${practice.moves.size}", style = MaterialTheme.typography.labelLarge)
+            if (move.id in practice.entered) EnteredLegend()
             if (verdict == null) {
                 Text("Acá te equivocaste. ¿Hacia dónde deslizás ahora?", fontWeight = FontWeight.Bold)
             } else {

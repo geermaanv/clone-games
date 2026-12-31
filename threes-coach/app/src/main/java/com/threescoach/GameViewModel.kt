@@ -37,7 +37,10 @@ data class Replay(val game: Game, val moves: List<Move>, val index: Int) {
     val move get() = moves[index]
 }
 
-data class Practice(val moves: List<Move>, val index: Int = 0, val verdict: Verdict? = null) {
+/** `entered`: por id de jugada, la casilla de la última carta que había entrado. */
+data class Practice(
+    val moves: List<Move>, val index: Int = 0, val verdict: Verdict? = null, val entered: Map<Long, Int> = emptyMap(),
+) {
     val move get() = moves.getOrNull(index)
 }
 
@@ -221,8 +224,9 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     fun openPractice() {
         launchWork {
             val moves = store.toPractice()
+            val entered = moves.mapNotNull { m -> store.enteredBefore(m)?.let { m.id to it } }.toMap()
             withContext(Dispatchers.Main) {
-                practice = Practice(moves)
+                practice = Practice(moves, entered = entered)
                 screen = Screen.Practice
             }
         }

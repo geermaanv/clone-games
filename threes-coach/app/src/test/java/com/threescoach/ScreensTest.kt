@@ -61,7 +61,7 @@ class ScreensTest {
         val moves = ArrayList<Dir>()
         val warning = Verdict(listOf(900f, 693f, null, null), Dir.LEFT, Dir.RIGHT, Reason.PAIRS, detail)
         show("play") {
-            PlayScreen(Play(game(1, 0), Rules.decode(middle)), warning, true, false, true, { moves += it }, {}, {}, {}, {}, {}, {}, {})
+            PlayScreen(Play(game(1, 0), Rules.decode(middle), Step(Rules.decode(middle), Dir.LEFT, 3, 1)), warning, true, false, true, { moves += it }, {}, {}, {}, {}, {}, {}, {})
         }
         rule.onNode(hasContentDescription("Tablero", substring = true)).performTouchInput { swipeRight() }
         assertEquals(listOf(Dir.RIGHT), moves)
@@ -119,11 +119,11 @@ class ScreensTest {
     @Test
     fun replay() {
         var index = -1
-        show("replay") { ReplayScreen(Replay(game(1, 345), listOf(move.copy(loss = 0f, reason = null), move, move), 1), {}, { index = it }) }
+        show("replay") { ReplayScreen(Replay(game(1, 345), listOf(move.copy(cell = 3, loss = 0f, reason = null), move, move), 1), {}, { index = it }) }
         rule.onNodeWithText("Error ›").performClick()
         assertEquals(2, index)
     }
 
     @Test
-    fun practice() = show("practice") { PracticeScreen(Practice(listOf(move)), {}, {}, {}) }
+    fun practice() = show("practice") { PracticeScreen(Practice(listOf(move), entered = mapOf(1L to 3)), {}, {}, {}) }
 }
