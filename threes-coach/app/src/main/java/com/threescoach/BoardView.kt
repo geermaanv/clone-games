@@ -1,180 +1,189 @@
 package com.threescoach
 
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectDragGestures
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.offset
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Text
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Fill
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextMeasurer
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.drawText
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import kotlin.math.abs
-import kotlin.math.roundToInt
+import kotlin.math.min
 
-val Ink = Color(0xFF3B4A14)
-val PlayedColor = Color(0xFFE4572E)
-val BestColor = Color(0xFF1E8E5A)
+val Dosis = FontFamily(Font(R.font.dosis_extrabold, FontWeight.ExtraBold))
+val Ink = Color(0xFF4F5D0F)
+val PlayedColor = Color(0xFFD9432F)
+val BestColor = Color(0xFF1E7F4F)
 
-private data class CardColors(val face: Color, val edge: Color, val text: Color)
+/** Proporción del tablero del juego original. */
+const val BOARD_RATIO = 521f / 697f
 
-private fun colors(rank: Int, faded: Boolean) = when {
-    faded && rank < 3 -> CardColors(Color(0xFF8C8C8C), Color(0xFF6B6B6B), Color.White)
-    rank == 1 -> CardColors(Color(0xFF468FB5), Color(0xFF2F6888), Color.White)
-    rank == 2 -> CardColors(Color(0xFFF76B6B), Color(0xFFC24A4A), Color.White)
-    else -> CardColors(Color(0xFFFBFFE3), Color(0xFFC3CBA0), Ink)
-}
+private const val SLIDE_MS = 170f
+private const val MERGE_MS = 190f
+private const val ENTER_MS = 330f
+private const val TOTAL_MS = SLIDE_MS + MERGE_MS
+
+private class CardColors(val face: Color, val edge: Color, val text: Color)
+
+private val blue = CardColors(Color(0xFF5293B1), Color(0xFF2E5B73), Color.White)
+private val red = CardColors(Color(0xFFEB586B), Color(0xFF96394A), Color.White)
+private val cream = CardColors(Color(0xFFF7FFDB), Color(0xFF969984), Ink)
+private val gray = CardColors(Color(0xFF808080), Color(0xFF4A4B49), Color.White)
+private val pale = CardColors(Color(0xFFE8E6E7), Color(0xFF7F7F7F), Ink)
 
 /**
- * Tablero 4×4. Con `onMove` se puede arrastrar y las cartas siguen al dedo antes de soltar.
- * `played` y `best` dibujan flechas de comparación; `scores` muestra los puntos de cada carta.
+ * Tablero 4×4. Con `onMove` acepta deslizamientos y anima `step`. `played` y `best` dibujan flechas de comparación;
+ * `scores` muestra los puntos de cada carta, como al terminar la partida.
  */
 @Composable
 fun BoardView(
     board: IntArray,
     modifier: Modifier = Modifier,
-    entry: Entry? = null,
+    step: Step? = null,
     scores: Boolean = false,
     played: Dir? = null,
     best: Dir? = null,
     onMove: ((Dir) -> Unit)? = null,
 ) {
-    val density = LocalDensity.current
-    var dir by remember(board) { mutableStateOf<Dir?>(null) }
-    var fraction by remember(board) { mutableFloatStateOf(0f) }
-    val moving = remember(board, dir) { dir?.let { Rules.slide(board, it).moving }.orEmpty() }
-    val entering = remember { Animatable(1f) }
+    val measurer = rememberTextMeasurer(64)
+    // Lo que ya estaba al abrir la pantalla no se anima.
+    val first = remember { step?.serial }
+    val clock = remember(step?.serial) { Animatable(if (step?.serial == first) TOTAL_MS else 0f) }
+    LaunchedEffect(clock) { clock.animateTo(TOTAL_MS, tween(TOTAL_MS.toInt(), easing = LinearEasing)) }
+    val slide = remember(step?.serial) { step?.let { Rules.slide(it.before, it.dir) } }
     val commit by rememberUpdatedState(onMove)
-    LaunchedEffect(entry?.serial) {
-        if (entry != null) {
-            entering.snapTo(0f)
-            entering.animateTo(1f, tween(150))
+
+    Canvas(
+        modifier.aspectRatio(BOARD_RATIO)
+            .semantics { contentDescription = "Tablero: " + board.joinToString(" ") { Rules.face(it).toString() } }
+            .then(if (onMove == null) Modifier else Modifier.pointerInput(Unit) { detectSwipes { commit?.invoke(it) } }),
+    ) {
+        val unit = size.width / 521f
+        val card = Size(104 * unit, 155 * unit)
+        fun corner(cell: Int) = Offset((21 + cell % 4 * 125) * unit, (15 + cell / 4 * 170.3f) * unit)
+
+        drawRoundRect(Color(0x52FFFFFF), cornerRadius = CornerRadius(20 * unit))
+        for (i in 0 until 16) drawRoundRect(Color(0x384B7A1E), corner(i), card, CornerRadius(15 * unit))
+
+        val ms = clock.value
+        val moving = step != null && slide != null && ms < TOTAL_MS
+        if (step != null && slide != null && moving && ms < SLIDE_MS) {
+            val t = FastOutSlowInEasing.transform(ms / SLIDE_MS)
+            for (i in 0 until 16) {
+                val to = slide.target[i]
+                if (to < 0) continue
+                drawCard(measurer, step.before[i], corner(i) + (corner(to) - corner(i)) * t, card, unit)
+            }
+        } else {
+            for (i in 0 until 16) {
+                if (board[i] == 0 || moving && i == step!!.cell) continue
+                if (moving && i in slide!!.merges) {
+                    // La unión da vuelta la carta: se aplasta en blanco y reaparece con el número nuevo.
+                    val t = (ms - SLIDE_MS) / MERGE_MS
+                    scale(1f, abs(1 - 2 * t).coerceAtLeast(0.03f), corner(i) + Offset(card.width / 2, card.height / 2)) {
+                        drawCard(measurer, if (t < 0.5f) 3 else board[i], corner(i), card, unit, blank = t < 0.5f)
+                    }
+                } else {
+                    drawCard(measurer, board[i], corner(i), card, unit, scores)
+                }
+            }
+        }
+        if (moving) {
+            val t = (ms / ENTER_MS).coerceAtMost(1f)
+            val shift = (1 - FastOutSlowInEasing.transform(t)) * 0.45f
+            val from = Offset(-step!!.dir.dx * shift * 125 * unit, -step.dir.dy * shift * 170 * unit)
+            drawCard(measurer, board[step.cell], corner(step.cell) + from, card, unit, alpha = t)
+        }
+        if (played != null || best != null) arrows(played, best)
+    }
+}
+
+private fun DrawScope.drawCard(
+    measurer: TextMeasurer, rank: Int, at: Offset, card: Size, unit: Float,
+    scores: Boolean = false, blank: Boolean = false, alpha: Float = 1f,
+) {
+    val c = when {
+        scores -> if (rank < 3) gray else pale
+        rank == 1 -> blue
+        rank == 2 -> red
+        else -> cream
+    }
+    val radius = CornerRadius(15 * unit)
+    drawRoundRect(c.edge, at, card, radius, alpha = alpha)
+    drawRoundRect(c.face, at, Size(card.width, card.height - 10 * unit), radius, alpha = alpha)
+    if (blank) return
+    val label = Rules.face(rank).toString()
+    val fontSize = floatArrayOf(96f, 78f, 60f, 46f)[label.length - 1] * unit
+    val text = measurer.measure(label, TextStyle(fontFamily = Dosis, fontWeight = FontWeight.ExtraBold, fontSize = fontSize.toSp()), maxLines = 1, softWrap = false)
+    val y = at.y + (card.height - 10 * unit - text.size.height) / 2
+    drawText(text, c.text, Offset(at.x + (card.width - text.size.width) / 2, y), alpha)
+    if (scores && rank >= 3) {
+        val plus = measurer.measure("+${Rules.points(rank)}", TextStyle(fontFamily = Dosis, fontWeight = FontWeight.ExtraBold, fontSize = (30 * unit).toSp()))
+        val corner = Offset(at.x + (card.width - plus.size.width) / 2, at.y - 12 * unit)
+        drawText(plus, Color(0xFF6B4A00), corner, drawStyle = Stroke(5 * unit))
+        drawText(plus, Color(0xFFFFD21F), corner, drawStyle = Fill)
+    }
+}
+
+private fun DrawScope.arrows(played: Dir?, best: Dir?) {
+    fun arrow(d: Dir, color: Color, shift: Float) {
+        val side = Offset(abs(d.dy) * shift, abs(d.dx) * shift)
+        val reach = size.minDimension * 0.30f
+        val vector = Offset(d.dx * reach, d.dy * reach)
+        val from = center + side - vector
+        val to = center + side + vector
+        val head = size.minDimension * 0.10f
+        val back = Offset(d.dx * head, d.dy * head)
+        val across = Offset(d.dy * head, d.dx * head)
+        for ((ink, width) in listOf(Color.White to 13.dp.toPx(), color to 8.dp.toPx())) {
+            drawLine(ink, from, to, width, StrokeCap.Round)
+            drawLine(ink, to, to - back + across, width, StrokeCap.Round)
+            drawLine(ink, to, to - back - across, width, StrokeCap.Round)
         }
     }
+    val parallel = played != null && best != null && played != best && abs(played.dx) == abs(best.dx)
+    val shift = if (parallel) size.minDimension * 0.13f else 0f
+    if (played != null && played != best) arrow(played, PlayedColor, -shift)
+    if (best != null) arrow(best, BestColor, shift)
+}
 
-    BoxWithConstraints(
-        modifier.clip(RoundedCornerShape(16.dp)).background(Color(0x55FFFFFF)).padding(8.dp)
-            .semantics { contentDescription = "Tablero: " + board.joinToString(" ") { Rules.face(it).toString() } },
-    ) {
-        val gap = 8.dp
-        val w = (maxWidth - gap * 3) / 4
-        val h = (maxHeight - gap * 3) / 4
-        val stepX = with(density) { (w + gap).toPx() }
-        val stepY = with(density) { (h + gap).toPx() }
-
-        for (i in 0 until 16) {
-            Box(Modifier.offset((w + gap) * (i % 4), (h + gap) * (i / 4)).size(w, h).clip(RoundedCornerShape(9.dp)).background(Color(0xFF9CC47B)))
-        }
-        for (i in 0 until 16) {
-            val rank = board[i]
-            if (rank == 0) continue
-            var x = i % 4 * stepX
-            var y = i / 4 * stepY
-            dir?.let { d ->
-                if (i in moving) { x += d.dx * fraction * stepX; y += d.dy * fraction * stepY }
-            }
-            if (entry != null && entry.cell == i && entering.value < 1f) {
-                x -= entry.dir.dx * (1 - entering.value) * stepX
-                y -= entry.dir.dy * (1 - entering.value) * stepY
-            }
-            val c = colors(rank, scores)
-            val label = Rules.face(rank).toString()
-            Box(
-                Modifier.offset { IntOffset(x.roundToInt(), y.roundToInt()) }.size(w, h)
-                    .clip(RoundedCornerShape(9.dp)).background(c.edge).padding(bottom = h * 0.09f)
-                    .clip(RoundedCornerShape(9.dp)).background(c.face),
-                contentAlignment = Alignment.Center,
-            ) {
-                val size = with(density) { (w * when (label.length) { 1 -> 0.6f; 2 -> 0.52f; 3 -> 0.4f; else -> 0.3f }).toSp() }
-                Text(label, color = c.text, fontSize = size, fontWeight = FontWeight.Black)
-                if (scores && rank >= 3) {
-                    Text(
-                        "+${Rules.points(rank)}", Modifier.align(Alignment.TopCenter), color = Color(0xFFB7791F),
-                        fontSize = 13.sp, fontWeight = FontWeight.Bold,
-                    )
-                }
-            }
-        }
-
-        if (played != null || best != null) {
-            Canvas(Modifier.fillMaxSize()) {
-                fun arrow(d: Dir, color: Color, shift: Float) {
-                    val side = Offset(abs(d.dy) * shift, abs(d.dx) * shift)
-                    val reach = size.minDimension * 0.30f
-                    val vector = Offset(d.dx * reach, d.dy * reach)
-                    val from = center + side - vector
-                    val to = center + side + vector
-                    val head = size.minDimension * 0.09f
-                    val back = Offset(d.dx * head, d.dy * head)
-                    val across = Offset(d.dy * head, d.dx * head)
-                    for ((ink, width) in listOf(Color.White to 26f, color to 16f)) {
-                        drawLine(ink, from, to, width, StrokeCap.Round)
-                        drawLine(ink, to, to - back + across, width, StrokeCap.Round)
-                        drawLine(ink, to, to - back - across, width, StrokeCap.Round)
-                    }
-                }
-                val parallel = played != null && best != null && played != best && abs(played.dx) == abs(best.dx)
-                val shift = if (parallel) size.minDimension * 0.13f else 0f
-                if (played != null && played != best) arrow(played, PlayedColor, -shift)
-                if (best != null) arrow(best, BestColor, shift)
-            }
-        }
-
-        if (onMove != null) {
-            Box(
-                Modifier.fillMaxSize().pointerInput(board) {
-                    var total = Offset.Zero
-                    fun reset() { dir = null; fraction = 0f }
-                    detectDragGestures(
-                        onDragStart = { total = Offset.Zero; reset() },
-                        onDragCancel = { reset() },
-                        onDragEnd = {
-                            val d = dir
-                            val far = fraction >= 0.3f
-                            reset()
-                            if (d != null && far) commit?.invoke(d)
-                        },
-                    ) { change, amount ->
-                        change.consume()
-                        total += amount
-                        // El eje queda fijo en cuanto el dedo se decide; el sentido puede invertirse.
-                        val horizontal = dir?.let { it.dx != 0 } ?: (abs(total.x) >= abs(total.y))
-                        if (dir == null && total.getDistance() < viewConfiguration.touchSlop) return@detectDragGestures
-                        dir = when {
-                            horizontal -> if (total.x >= 0) Dir.RIGHT else Dir.LEFT
-                            else -> if (total.y >= 0) Dir.DOWN else Dir.UP
-                        }
-                        val progress = if (horizontal) abs(total.x) / stepX else abs(total.y) / stepY
-                        fraction = progress.coerceAtMost(1f)
-                    }
-                },
-            )
-        }
+/** Avisa una vez por gesto, en cuanto el dedo se decidió por una dirección. */
+suspend fun androidx.compose.ui.input.pointer.PointerInputScope.detectSwipes(onSwipe: (Dir) -> Unit) {
+    var total = Offset.Zero
+    var done = false
+    detectDragGestures(onDragStart = { total = Offset.Zero; done = false }) { change, amount ->
+        change.consume()
+        total += amount
+        val x = abs(total.x)
+        val y = abs(total.y)
+        if (done || maxOf(x, y) < 22.dp.toPx() || min(x, y) > maxOf(x, y) * 0.8f) return@detectDragGestures
+        done = true
+        onSwipe(if (x > y) (if (total.x > 0) Dir.RIGHT else Dir.LEFT) else if (total.y > 0) Dir.DOWN else Dir.UP)
     }
 }

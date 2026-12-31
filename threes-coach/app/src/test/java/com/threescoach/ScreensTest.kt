@@ -5,6 +5,9 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.view.View
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -27,11 +30,11 @@ import org.robolectric.annotation.GraphicsMode
 class ScreensTest {
     @get:Rule val rule = createComposeRule()
 
-    private val middle = "2023004226113431"
+    private val middle = "7341462030001010"
     private val ended = "2413325442425653"
-    private val detail = "El 24 deja la esquina."
-    private val move = Move(1, 1, 37, middle, Dir.RIGHT, 0, 1, Dir.LEFT, 2140f, 0.23f, Reason.CORNER, detail)
-    private fun game(id: Long, score: Int) = Game(id, 1_790_000_000_000 + id * 600_000, ended, "", score, true, 84, 61, 14, 9)
+    private val detail = "El 48 deja la esquina."
+    private val move = Move(1, 1, 37, middle, Dir.RIGHT, 0, 1, Dir.LEFT, 207f, 0.23f, Reason.CORNER, detail)
+    private fun game(id: Long, score: Int) = Game(id, 1_790_000_000_000 + id * 600_000, ended, score, true, 84, 61, 14, 9)
 
     /** Guarda la captura en build/screenshots para revisarla a ojo. */
     private fun show(name: String, content: @Composable () -> Unit) {
@@ -41,6 +44,10 @@ class ScreensTest {
             CoachTheme(content)
         }
         rule.waitForIdle()
+        save(view, name)
+    }
+
+    private fun save(view: View, name: String) {
         val file = File("build/screenshots/$name.png").apply { parentFile!!.mkdirs() }
         rule.runOnUiThread {
             val bitmap = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
@@ -52,20 +59,50 @@ class ScreensTest {
     @Test
     fun playSwipeAndWarning() {
         val moves = ArrayList<Dir>()
-        val warning = Verdict(listOf(12000f, 9240f, null, null), Dir.LEFT, Dir.RIGHT, Reason.CORNER, detail)
+        val warning = Verdict(listOf(900f, 693f, null, null), Dir.LEFT, Dir.RIGHT, Reason.CORNER, detail)
         show("play") {
-            PlayScreen(Play(game(1, 0), Rules.decode(middle)), warning, true, true, { moves += it }, {}, {}, {}, {}, {})
+            PlayScreen(Play(game(1, 0), Rules.decode(middle)), warning, true, false, true, { moves += it }, {}, {}, {}, {}, {}, {})
         }
         rule.onNode(hasContentDescription("Tablero", substring = true)).performTouchInput { swipeRight() }
         assertEquals(listOf(Dir.RIGHT), moves)
     }
 
     @Test
+    fun moveAnimation() {
+        val before = Rules.decode("7345430033001001")
+        val left = Rules.slide(before, Dir.LEFT)
+        var step by mutableStateOf<Step?>(null)
+        lateinit var view: View
+        rule.setContent {
+            view = LocalView.current
+            BoardView(if (step == null) before else left.board.copyOf().also { it[15] = 2 }, step = step)
+        }
+        rule.mainClock.autoAdvance = false
+        step = Step(before, Dir.LEFT, 15, 1)
+        rule.mainClock.advanceTimeByFrame()
+        for (frame in 1..3) {
+            rule.mainClock.advanceTimeBy(80)
+            save(view, "move$frame")
+        }
+        rule.mainClock.autoAdvance = true
+        rule.waitForIdle()
+        save(view, "move4")
+    }
+
+    @Test
     fun gameOver() {
         var reviewed = 0L
-        show("over") {
-            PlayScreen(Play(game(7, 207), Rules.decode(ended), over = true, highScore = 450), null, true, true, {}, {}, {}, { reviewed = it }, {}, {})
+        rule.mainClock.autoAdvance = false
+        lateinit var view: View
+        rule.setContent {
+            view = LocalView.current
+            CoachTheme { PlayScreen(Play(game(7, 207), Rules.decode(ended), over = true, highScore = 450), null, true, true, true, {}, {}, {}, { reviewed = it }, {}, {}, {}) }
         }
+        rule.mainClock.advanceTimeBy(2200)
+        save(view, "over1")
+        rule.mainClock.autoAdvance = true
+        rule.waitForIdle()
+        save(view, "over2")
         rule.onNodeWithText("Ver mis errores").performClick()
         assertEquals(7L, reviewed)
     }
@@ -73,7 +110,7 @@ class ScreensTest {
     @Test
     fun progress() = show("progress") {
         val habits = listOf(Habit(Reason.CORNER, 23, 41), Habit(Reason.PAIRS, 31, 33), Habit(Reason.ENTRY, 9, 26))
-        ProgressScreen(Progress((12L downTo 1).map { game(it, 207 + it.toInt() * 40) }, habits, 10), null, {}, {}, {}, {})
+        ProgressScreen(Progress((12L downTo 1).map { game(it, 207 + it.toInt() * 40) }, habits, 10, BlindSpot(Dir.DOWN, 18, 28, 3)), null, {}, {}, {}, {})
     }
 
     @Test

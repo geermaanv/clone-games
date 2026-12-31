@@ -2,6 +2,7 @@
 // 1) Juega partidas de nivel principiante y marca errores con la misma búsqueda que Coach.kt.
 // 2) Para una muestra, juega miles de partidas desde la jugada elegida y desde la recomendada.
 // 3) Regresión: cuánto explica cada rasgo (espacio, encierros, etc.) el costo de una jugada.
+// Con SOLO_PESOS=1 saltea las simulaciones (paso 2).
 // Uso: g++ -O3 -march=native -pthread validate.cpp -o validate && ./validate modelo.bin [tableros.csv]
 #define main train_main
 #include "train.cpp"
@@ -20,13 +21,13 @@ static float after(const Board& s, int d, int m, int depth) {
     float q = 0; int k = 0;
     for (int l = 0; l < 4; l++) if (m >> l & 1) for (int h = 1; h <= 3; h++) {
         Board t = s; t[cells[d][l][3]] = h;
-        q += SCORE[h] + (depth ? bestFrom(t, depth - 1) : net.value(t)); k++;
+        q += CHANCE[h] * (SCORE[h] + (depth ? bestFrom(t, depth - 1) : net.value(t))); k += h == 3;
     }
     return q / k;
 }
 static bool near(int a, int b) { return fits(a, b); }
 static void features(const Board& b, const Board& s, int dir, int m, double* f) {
-    int empty = 0, pairs = 0, trapped = 0, dirs = 0, before = 0, top = 0;
+    int empty = 0, pairs = 0, trapped = 0, before = 0, top = 0;
     for (int v : b) { before += v > 0; top = max(top, v); }
     int tiles = 0;
     for (int i = 0; i < 16; i++) {
@@ -34,13 +35,13 @@ static void features(const Board& b, const Board& s, int dir, int m, double* f) 
         tiles++;
         int r = i / 4, c = i % 4; bool shut = true;
         int n[4] = {r ? s[i - 4] : 99, r < 3 ? s[i + 4] : 99, c ? s[i - 1] : 99, c < 3 ? s[i + 1] : 99};
-        if (c < 3 && near(v, s[i + 1])) pairs++;
-        if (r < 3 && near(v, s[i + 4])) pairs++;
+        // Se unen aunque haya huecos en el medio: las cartas van hasta chocar.
+        for (int k = c + 1; k < 4; k++) if (s[r * 4 + k]) { pairs += near(v, s[r * 4 + k]); break; }
+        for (int k = r + 1; k < 4; k++) if (s[k * 4 + c]) { pairs += near(v, s[k * 4 + c]); break; }
         int walls = 0;
         for (int x : n) { if (x == 99) { walls++; continue; } if (x < max(v, 3) + 1 || near(v, x)) shut = false; }
         if (shut) trapped++;
     }
-    for (int d = 0; d < 4; d++) { Board t; dirs += slide(s, d, t) != 0; }
     int now = *max_element(s.begin(), s.end());
     bool corner = s[0] == now || s[3] == now || s[12] == now || s[15] == now;
     f[0] = before - tiles;      // uniones hechas (= casillas ganadas)
@@ -53,7 +54,7 @@ static void features(const Board& b, const Board& s, int dir, int m, double* f) 
         for (int x : {r ? s[cell - 4] : 0, r < 3 ? s[cell + 4] : 0, c ? s[cell - 1] : 0, c < 3 ? s[cell + 1] : 0}) bad += x >= 5;
     }
     f[4] = -(double)bad / __builtin_popcount(m);
-    f[5] = dirs;                // direcciones posibles
+    f[5] = s != b;              // la jugada mueve algo
 }
 
 int main(int argc, char** argv) {
@@ -97,7 +98,7 @@ int main(int argc, char** argv) {
     printf("principiante: mediana %.0f puntos, %.0f jugadas\n", scores[200], all.size() / 400.0);
     double cuts[] = {0, .02, .05, .10, .20, 2};
     mt19937_64 rng(9); shuffle(all.begin(), all.end(), rng);
-    for (int k = 0; k < 5; k++) {
+    for (int k = getenv("SOLO_PESOS") ? 5 : 0; k < 5; k++) {
         vector<Case> sel; long n = 0;
         for (auto& c : all) if (c.d != c.best && c.loss >= cuts[k] && c.loss < cuts[k + 1]) { n++; if (sel.size() < 60) sel.push_back(c); }
         vector<double> worse(sel.size()), lost(sel.size()), base(sel.size());
@@ -107,7 +108,7 @@ int main(int argc, char** argv) {
             for (int i; (i = todo++) < (int)sel.size();) {
                 double sum[2] = {0, 0}; const int N = 220;
                 for (int side = 0; side < 2; side++) for (int r = 0; r < N; r++) {
-                    h.deck.clear(); h.b = sel[i].b; h.play(side ? sel[i].d : sel[i].best);
+                    h.b = sel[i].b; h.play(side ? sel[i].d : sel[i].best);
                     for (int d; (d = h.best()) >= 0;) h.play(d);
                     sum[side] += score(h.b);
                 }
@@ -121,7 +122,7 @@ int main(int argc, char** argv) {
         fflush(stdout);
     }
     const int F = 6; double A[F][F + 1] = {};
-    const char* names[] = {"uniones", "pares", "encerradas", "esquina", "entrada", "salidas"};
+    const char* names[] = {"uniones", "pares", "encerradas", "esquina", "entrada", "mueve"};
     int seen[F] = {}; long used = 0;
     for (auto& c : all) if (c.d != c.best) {
         double x[F], y[F]; Board s;

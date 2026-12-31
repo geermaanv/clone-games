@@ -10,7 +10,7 @@ import java.time.Instant
 import java.time.ZoneId
 
 data class Game(
-    val id: Long, val startedAt: Long, val board: String, val deck: String, val score: Int, val over: Boolean,
+    val id: Long, val startedAt: Long, val board: String, val score: Int, val over: Boolean,
     val moves: Int = 0, val good: Int = 0, val mistakes: Int = 0, val blunders: Int = 0,
 ) {
     /** Porcentaje de jugadas iguales o casi iguales a la mejor. */
@@ -26,11 +26,14 @@ data class Move(
 
 data class Habit(val reason: Reason, val count: Int, val share: Int)
 
-class Store(context: Context) : SQLiteOpenHelper(context, "threes-coach.db", null, 1) {
+/** Dirección que más veces era la mejor en tus errores, y qué porcentaje de tus jugadas la usa. */
+data class BlindSpot(val dir: Dir, val errors: Int, val total: Int, val usage: Int)
+
+class Store(context: Context) : SQLiteOpenHelper(context, "threes-coach.db", null, 2) {
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL(
             """CREATE TABLE games (id INTEGER PRIMARY KEY, started_at INTEGER NOT NULL, board TEXT NOT NULL,
-                deck TEXT NOT NULL, score INTEGER NOT NULL, over INTEGER NOT NULL DEFAULT 0)""",
+                score INTEGER NOT NULL, over INTEGER NOT NULL DEFAULT 0)""",
         )
         // best = null mientras la jugada no se analizó. board es la posición antes de deslizar.
         db.execSQL(
@@ -41,13 +44,18 @@ class Store(context: Context) : SQLiteOpenHelper(context, "threes-coach.db", nul
         )
     }
 
-    override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) = Unit
+    /** La versión 1 usaba otras reglas: sus jugadas no se pueden reproducir ni juzgar con estas. */
+    override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
+        db.execSQL("DROP TABLE moves")
+        db.execSQL("DROP TABLE games")
+        onCreate(db)
+    }
 
-    fun newGame(board: IntArray, deck: Deck, now: Long): Game {
+    fun newGame(board: IntArray, now: Long): Game {
         val id = writableDatabase.insertOrThrow(
             "games", null,
             ContentValues().apply {
-                put("started_at", now); put("board", Rules.encode(board)); put("deck", deck.toString())
+                put("started_at", now); put("board", Rules.encode(board))
                 put("score", Rules.score(board))
             },
         )
@@ -55,7 +63,7 @@ class Store(context: Context) : SQLiteOpenHelper(context, "threes-coach.db", nul
     }
 
     /** Guarda la jugada y el tablero que resulta en una sola transacción. */
-    fun addMove(gameId: Long, number: Int, before: IntArray, dir: Dir, cell: Int, card: Int, after: IntArray, deck: String): Long {
+    fun addMove(gameId: Long, number: Int, before: IntArray, dir: Dir, cell: Int, card: Int, after: IntArray): Long {
         val db = writableDatabase
         db.beginTransaction()
         try {
@@ -69,7 +77,7 @@ class Store(context: Context) : SQLiteOpenHelper(context, "threes-coach.db", nul
             db.update(
                 "games",
                 ContentValues().apply {
-                    put("board", Rules.encode(after)); put("deck", deck); put("score", Rules.score(after))
+                    put("board", Rules.encode(after)); put("score", Rules.score(after))
                     put("over", if (Rules.over(after)) 1 else 0)
                 },
                 "id = ?", arrayOf("$gameId"),
@@ -118,6 +126,19 @@ class Store(context: Context) : SQLiteOpenHelper(context, "threes-coach.db", nul
         return rows.map { Habit(it.first, it.second, (it.third / total * 100).toInt()) }
     }
 
+    /** null si hay pocos errores o si ninguna dirección se destaca. */
+    fun blindSpot(lastGames: Int = 10): BlindSpot? {
+        val recent = "game_id IN (SELECT DISTINCT game_id FROM moves ORDER BY game_id DESC LIMIT $lastGames)"
+        val missed = query("SELECT best, COUNT(*) FROM moves WHERE loss >= ${Verdict.MISTAKE} AND $recent GROUP BY best ORDER BY COUNT(*) DESC") {
+            Dir.entries[it.getInt(0)] to it.getInt(1)
+        }
+        val total = missed.sumOf { it.second }
+        val (dir, errors) = missed.firstOrNull() ?: return null
+        if (total < 8 || errors * 100 < total * 40) return null
+        val usage = query("SELECT 100 * SUM(dir = ${dir.ordinal}) / COUNT(*) FROM moves WHERE $recent") { it.getInt(0) }.first()
+        return BlindSpot(dir, errors, total, usage)
+    }
+
     /** Errores propios todavía no resueltos, los más caros primero, sin repetir posición. */
     fun toPractice(limit: Int = 10): List<Move> = query(
         """SELECT * FROM moves WHERE practiced = 0 AND loss >= ${Verdict.MISTAKE}
@@ -143,14 +164,14 @@ class Store(context: Context) : SQLiteOpenHelper(context, "threes-coach.db", nul
     }
 
     private fun games(where: String, order: String = "ASC"): List<Game> = query(
-        """SELECT g.id, g.started_at, g.board, g.deck, g.score, g.over, COUNT(m.id),
+        """SELECT g.id, g.started_at, g.board, g.score, g.over, COUNT(m.id),
             SUM(m.best IS NOT NULL AND m.loss < ${Verdict.MISTAKE}),
             SUM(m.loss >= ${Verdict.MISTAKE} AND m.loss < ${Verdict.BLUNDER}), SUM(m.loss >= ${Verdict.BLUNDER})
             FROM games g LEFT JOIN moves m ON m.game_id = g.id WHERE $where GROUP BY g.id ORDER BY g.id $order""",
     ) {
         Game(
-            it.getLong(0), it.getLong(1), it.getString(2), it.getString(3), it.getInt(4), it.getInt(5) == 1,
-            it.getInt(6), it.getInt(7), it.getInt(8), it.getInt(9),
+            it.getLong(0), it.getLong(1), it.getString(2), it.getInt(3), it.getInt(4) == 1,
+            it.getInt(5), it.getInt(6), it.getInt(7), it.getInt(8),
         )
     }
 

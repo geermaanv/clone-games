@@ -8,17 +8,24 @@ que registra cada jugada y muestra qué errores te cuestan más.
 - **Jugar:** deslizar con vista previa bajo el dedo. Si una jugada es un error grave, avisa debajo del tablero sin
   interrumpir (se puede apagar). La partida se retoma si se cierra la app.
 - **Aprender:** hábitos ordenados por puntos perdidos en las últimas 10 partidas, con la regla que corrige el primero.
+  También avisa si hay una dirección que casi no usás y que era la mejor en muchos errores.
 - **Repasar:** cada partida jugada a jugada, con tu flecha, la recomendada, el costo y el motivo.
 - **Practicar:** tus errores más caros como ejercicios. Los resueltos no vuelven a aparecer.
 - **Exportar:** el registro completo en CSV. Todo queda en el teléfono, sin cuenta ni red.
 
 ## Reglas
 
-Vistas en las capturas publicadas: tablero 4×4, sin aviso de la próxima carta, 3 puntos por un 3, 9 por un 6, 27 por
-un 12 y así, y puntaje visible recién al final.
+Reconstruidas cuadro por cuadro de dos videos de partidas reales. Las 150 jugadas que se pudieron leer completas están en
+`app/src/test/resources/video.csv` y la prueba `replaysOriginalGame` las reproduce.
 
-Supuestas, sin confirmar contra el juego original: 9 cartas iniciales, mazo de 12 (cuatro 1, cuatro 2, cuatro 3),
-carta especial 1 de cada 21 veces con un 48 o más en el tablero, y entrada por el lado opuesto en una línea que se movió.
+- Empieza solo con un 1 y un 2. No muestra la próxima carta y el puntaje aparece recién al final.
+- Las cartas se deslizan hasta la pared o hasta chocar con otra.
+- 1 + 2 = 3; desde 3, se unen las iguales. Cada carta se une como mucho una vez por jugada: 3 3 6 da 6 6.
+- La carta nueva entra por el borde opuesto, en cualquier fila o columna con lugar, se haya movido o no.
+- **Deslizar cuenta aunque nada se mueva:** igual entra una carta. La partida termina con el tablero lleno y sin uniones.
+- Un 3 vale 3 puntos, un 6 vale 9, un 12 vale 27 y así. Los 1 y 2 no suman.
+
+Estimado: en las 155 cartas de los videos entraron 66 unos, 65 doses y 24 treses, y ninguna mayor. La app usa 3/7, 3/7 y 1/7.
 
 ## Cómo juzga una jugada
 
@@ -31,11 +38,11 @@ partidas simuladas usan el mismo evaluador para jugar, así que no es una prueba
 
 | Costo estimado | Resultó peor al simular | Pérdida simulada |
 |---|---|---|
-| 0 a 2% | 48% | 0,1% |
-| 2 a 5% | 48% | -0,2% |
-| 5 a 10% | 60% | 2,8% |
-| 10 a 20% | 67% | 5,3% |
-| más de 20% | 92% | 34,0% |
+| 0 a 2% | 53% | 1,5% |
+| 2 a 5% | 48% | -0,3% |
+| 5 a 10% | 48% | 1,3% |
+| 10 a 20% | 68% | 5,4% |
+| más de 20% | 92% | 31,6% |
 
 Por eso la app marca error leve desde 10% y grave desde 20%. Por debajo, la diferencia es demasiado chica para corregirla.
 
@@ -43,17 +50,20 @@ El motivo de cada error es una heurística: elige el rasgo del tablero que más 
 
 ## Cuánto vale cada regla práctica
 
-`tools/theory.cpp` juega 4.000 partidas por estrategia, decidiendo solo con reglas simples:
+`tools/theory.cpp` juega 8.000 partidas por estrategia, decidiendo solo con reglas simples y sin mirar jugadas futuras:
 
-| Estrategia | Mediana de puntos |
-|---|---|
-| Al azar | 225 |
-| Solo unir lo más posible | 432 |
-| Todas las reglas | 2.625 |
-| Todas, sin dejar uniones listas | 543 |
-| Todas, sin unir | 600 |
-| Todas, sin cuidar la entrada de la carta nueva | 1.437 |
-| Todas, sin esquina | 1.458 |
+| Estrategia | Media | Mediana |
+|---|---|---|
+| Al azar | 165 | 138 |
+| Solo unir lo más posible | 267 | 192 |
+| Unir y dejar uniones listas | 658 | 399 |
+| Todas las reglas | 771 | 429 |
+| Todas, sin dejar uniones listas | 314 | 219 |
+| Todas, sin unir | 470 | 366 |
+| Todas, sin cuidar la entrada de la carta nueva | 695 | 405 |
+| Todas, sin mantener la más alta en una esquina | 764 | 423 |
+
+El evaluador promedia unos 1.000 puntos por partida.
 
 ## Compilar y probar
 

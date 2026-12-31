@@ -25,17 +25,16 @@ class StoreTest {
 
     private fun play(game: Game, number: Int, board: IntArray, verdict: Verdict?) {
         val after = Rules.slide(board, Dir.RIGHT).board.also { it[0] = 3 }
-        val id = store.addMove(game.id, number, board, Dir.RIGHT, 0, 3, after, "123")
+        val id = store.addMove(game.id, number, board, Dir.RIGHT, 0, 3, after)
         verdict?.let { store.saveVerdict(id, it) }
     }
 
     @Test
     fun resumesOpenGameAndFindsUnanalyzedMoves() {
-        val game = store.newGame(start, Deck(listOf(1, 2, 3, 1)), 0)
+        val game = store.newGame(start, 0)
         play(game, 1, start, null)
         val open = store.openGame()!!
         assertEquals(1, open.moves)
-        assertEquals("123", open.deck)
         assertEquals(Rules.encode(Rules.slide(start, Dir.RIGHT).board.also { it[0] = 3 }), open.board)
         assertEquals(1, store.unanalyzed().size)
         assertTrue(store.finished().isEmpty())
@@ -45,8 +44,17 @@ class StoreTest {
     }
 
     @Test
+    fun findsTheDirectionThePlayerMisses() {
+        val game = store.newGame(start, 0)
+        repeat(7) { play(game, it + 1, start, verdict(100f, 70f, Reason.PAIRS)) }
+        assertNull(store.blindSpot())
+        play(game, 8, start, verdict(100f, 70f, Reason.PAIRS))
+        assertEquals(BlindSpot(Dir.LEFT, 8, 8, 0), store.blindSpot())
+    }
+
+    @Test
     fun summarizesErrorsHabitsAndPractice() {
-        val game = store.newGame(start, Deck(), 0)
+        val game = store.newGame(start, 0)
         val other = Rules.decode("0012000000000000")
         play(game, 1, start, verdict(100f, 70f, Reason.CORNER))
         play(game, 2, other, verdict(100f, 85f, Reason.SPACE))

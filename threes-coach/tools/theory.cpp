@@ -4,7 +4,7 @@
 #include "train.cpp"
 #undef main
 
-enum { MERGES, PAIRS, TRAPPED, CORNER, NEXTTO, ENTRY, F };
+enum { MERGES, PAIRS, TRAPPED, CORNER, NEXTTO, ENTRY, MOVES, F };
 static void rate(const Board& b, const Board& s, int dir, int m, double* f) {
     int top = *max_element(s.begin(), s.end()), tiles = 0, before = 0;
     fill(f, f + F, 0.0);
@@ -15,7 +15,7 @@ static void rate(const Board& b, const Board& s, int dir, int m, double* f) {
         int r = i / 4, c = i % 4; bool shut = true;
         auto look = [&](int x, bool count) {
             if (!x) { shut = false; return; }
-            if (fits(v, x)) { shut = false; if (count) f[PAIRS]++; }
+            if (fits(v, x)) { shut = false; }
             else if (x <= max(v, 3)) shut = false;
             if (count && v >= 3 && x >= 3 && abs(v - x) == 1) f[NEXTTO]++;
         };
@@ -23,6 +23,8 @@ static void rate(const Board& b, const Board& s, int dir, int m, double* f) {
         if (r < 3) look(s[i + 4], true);
         if (c) look(s[i - 1], false);
         if (c < 3) look(s[i + 1], true);
+        for (int k = c + 1; k < 4; k++) if (s[r * 4 + k]) { f[PAIRS] += fits(v, s[r * 4 + k]); break; }
+        for (int k = r + 1; k < 4; k++) if (s[k * 4 + c]) { f[PAIRS] += fits(v, s[k * 4 + c]); break; }
         if (shut) f[TRAPPED]--;
     }
     f[MERGES] = before - tiles;
@@ -34,6 +36,7 @@ static void rate(const Board& b, const Board& s, int dir, int m, double* f) {
         for (int x : {r ? s[cell - 4] : 0, r < 3 ? s[cell + 4] : 0, c ? s[cell - 1] : 0, c < 3 ? s[cell + 1] : 0}) bad += x >= 5;
     }
     f[ENTRY] = -bad / n;
+    f[MOVES] = s != b;
 }
 struct Result { double mean, median, p384; };
 static Result run(const array<double, F>& w, int games, int seed) {
@@ -67,25 +70,25 @@ int main() {
     }
     for (int v = 3; v < 16; v++) SCORE[v] = powf(3, v - 2);
     auto show = [](const char* n, array<double, F> w) {
-        Result r = run(w, 4000, 1); printf("%-34s media %6.0f  mediana %6.0f  llega a 384: %4.1f%%\n", n, r.mean, r.median, r.p384); fflush(stdout);
+        Result r = run(w, 8000, 1); printf("%-34s media %6.0f  mediana %6.0f  llega a 384: %4.1f%%\n", n, r.mean, r.median, r.p384); fflush(stdout);
     };
-    show("al azar", {0, 0, 0, 0, 0, 0});
-    show("solo unir lo mas posible", {1, 0, 0, 0, 0, 0});
-    show("solo esquina", {0, 0, 0, 1, 0, 0});
+    show("al azar", {});
+    show("solo unir lo mas posible", {1});
+    show("solo esquina", {0, 0, 0, 1});
     // Búsqueda de los mejores pesos con validación en semillas distintas.
     mt19937_64 rng(3); normal_distribution<double> z;
-    array<double, F> best{1, 1, 1, 1, 1, .5}; double top = run(best, 3000, 2).median;
+    array<double, F> best{1, 1, 1, 1, 1, .5, 1}; double top = run(best, 3000, 2).median;
     for (int k = 0; k < 90; k++) {
         auto w = best; double step = k < 45 ? .6 : .25;
         for (double& x : w) x *= exp(step * z(rng));
         double v = run(w, 3000, 2).median;
         if (v > top) { top = v; best = w; }
     }
-    printf("pesos: unir %.2f, pares listos %.2f, no encerrar %.2f, esquina %.2f, vecinas consecutivas %.2f, entrada %.2f\n",
-           best[0], best[1], best[2], best[3], best[4], best[5]);
-    show("las seis reglas", best);
-    const char* names[] = {"sin unir", "sin pares listos", "sin no encerrar", "sin esquina", "sin vecinas consecutivas", "sin cuidar la entrada"};
+    printf("pesos: unir %.2f, pares listos %.2f, no encerrar %.2f, esquina %.2f, vecinas consecutivas %.2f, entrada %.2f, mover algo %.2f\n",
+           best[0], best[1], best[2], best[3], best[4], best[5], best[6]);
+    show("todas las reglas", best);
+    const char* names[] = {"sin unir", "sin pares listos", "sin no encerrar", "sin esquina", "sin vecinas consecutivas", "sin cuidar la entrada", "sin evitar jugadas vacias"};
     for (int k = 0; k < F; k++) { auto w = best; w[k] = 0; show(names[k], w); }
-    show("unir + pares listos", {best[0], best[1], 0, 0, 0, 0});
-    show("unir + pares + vecinas", {best[0], best[1], 0, 0, best[4], 0});
+    show("unir + pares listos", {best[0], best[1]});
+    show("unir + pares + vecinas", {best[0], best[1], 0, 0, best[4]});
 }

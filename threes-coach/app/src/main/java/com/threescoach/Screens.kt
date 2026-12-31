@@ -1,5 +1,8 @@
 package com.threescoach
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -8,8 +11,10 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -17,6 +22,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
@@ -28,6 +34,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -37,12 +44,18 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import java.text.NumberFormat
 import java.time.Instant
 import java.time.ZoneId
@@ -61,32 +74,55 @@ fun CoachTheme(content: @Composable () -> Unit) {
     )
 }
 
-/** Pradera dibujada: cielo, pasto y pinos. */
+/** Pantalla de lectura sobre la pradera. */
 @Composable
 private fun Meadow(content: @Composable ColumnScope.() -> Unit) = Box(Modifier.fillMaxSize()) {
-    Canvas(Modifier.fillMaxSize()) {
-        drawRect(Brush.verticalGradient(listOf(Color(0xFF8FD0F0), Color(0xFFD8F1E8)), endY = size.height * 0.12f))
-        drawRect(Color(0xFFA5CE63), Offset(0f, size.height * 0.10f), Size(size.width, size.height))
-        fun pine(x: Float, y: Float, s: Float) {
-            drawOval(Color(0x33405A1A), Offset(x - s * 0.5f, y - s * 0.08f), Size(s, s * 0.18f))
-            for (k in 0..2) {
-                val top = y - s * (1.35f - k * 0.38f)
-                val half = s * (0.26f + k * 0.1f)
-                drawPath(
-                    Path().apply { moveTo(x, top); lineTo(x + half, top + s * 0.55f); lineTo(x - half, top + s * 0.55f); close() },
-                    listOf(Color(0xFF6E9B55), Color(0xFF4C7A3A), Color(0xFF355E2C))[k],
-                )
-            }
-        }
-        val w = size.width
-        pine(w * 0.12f, size.height * 0.955f, w * 0.17f)
-        pine(w * 0.88f, size.height * 0.95f, w * 0.20f)
-        pine(w * 0.70f, size.height * 0.985f, w * 0.13f)
-    }
+    Scene(top = 8)
     Column(
         Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal = 16.dp, vertical = 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally, content = content,
     )
+}
+
+private enum class Icon { MUSIC, SOUND, LEARN, RESTART }
+
+/** Botón redondo gris del original. `on` = false lo dibuja tachado. */
+@Composable
+private fun RoundButton(icon: Icon, description: String, on: Boolean = true, onClick: () -> Unit) = Canvas(
+    Modifier.size(48.dp).clip(CircleShape).clickable(onClickLabel = description, onClick = onClick)
+        .semantics { contentDescription = description }.padding(5.dp),
+) {
+    val r = size.minDimension / 2
+    drawCircle(Color(0xFF5F5F5F), r, center + Offset(0f, r * 0.09f))
+    drawCircle(Color(0xFF808080), r * 0.97f)
+    val u = r / 10
+    fun at(x: Float, y: Float) = center + Offset(x * u, y * u)
+    fun line(x1: Float, y1: Float, x2: Float, y2: Float, w: Float = 1.5f) = drawLine(Color.White, at(x1, y1), at(x2, y2), w * u, StrokeCap.Round)
+    when (icon) {
+        Icon.MUSIC -> {
+            drawCircle(Color.White, 1.9f * u, at(-3.4f, 3.6f))
+            drawCircle(Color.White, 1.9f * u, at(if (on) 2.8f else 1.2f, 2.4f))
+            line(-2.2f, 3.2f, -2.2f, -4f); line(-2.2f, -4f, 4f, -5f, 2.2f)
+            line(4f, 2.2f.takeIf { on } ?: -1f, 4f, -5f)
+        }
+        Icon.SOUND -> {
+            drawPath(
+                Path().apply {
+                    listOf(-5f to -1.8f, -2.8f to -1.8f, 0.4f to -4.8f, 0.4f to 4.8f, -2.8f to 1.8f, -5f to 1.8f)
+                        .forEachIndexed { i, (x, y) -> at(x, y).let { if (i == 0) moveTo(it.x, it.y) else lineTo(it.x, it.y) } }
+                    close()
+                },
+                Color.White,
+            )
+            if (on) for (q in listOf(2.6f, 4.8f)) drawArc(Color.White, -45f, 90f, false, at(-q + 0.6f, -q), Size(2 * q * u, 2 * q * u), style = Stroke(1.2f * u, cap = StrokeCap.Round))
+        }
+        Icon.LEARN -> { line(-4.5f, 4.5f, -4.5f, 1f, 2.2f); line(-1.4f, 4.5f, -1.4f, -1.4f, 2.2f); line(1.7f, 4.5f, 1.7f, 0.2f, 2.2f); line(4.8f, 4.5f, 4.8f, -4.6f, 2.2f) }
+        Icon.RESTART -> {
+            drawArc(Color.White, -40f, 290f, false, at(-4.4f, -4.4f), Size(8.8f * u, 8.8f * u), style = Stroke(1.6f * u, cap = StrokeCap.Round))
+            line(3.6f, -2.8f, 4.4f, -6f); line(3.6f, -2.8f, 0.6f, -3.4f)
+        }
+    }
+    if (!on) { line(2.8f, 1.6f, 6f, 4.8f, 1.3f); line(6f, 1.6f, 2.8f, 4.8f, 1.3f) }
 }
 
 @Composable
@@ -99,7 +135,7 @@ private fun Panel(modifier: Modifier = Modifier, content: @Composable ColumnScop
 private fun Big(text: String, color: Color = Color(0xFF2F6888), onClick: () -> Unit) = Button(
     onClick, Modifier.fillMaxWidth().heightIn(min = 54.dp), shape = RoundedCornerShape(12.dp),
     colors = ButtonDefaults.buttonColors(containerColor = color),
-) { Text(text, fontWeight = FontWeight.Bold) }
+) { Text(text, fontFamily = Dosis, fontSize = 21.sp) }
 
 @Composable
 private fun Chip(text: String, onClick: () -> Unit) = Text(
@@ -111,53 +147,94 @@ private fun Chip(text: String, onClick: () -> Unit) = Text(
 @Composable
 private fun Header(title: String, onBack: () -> Unit) = Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
     TextButton(onBack) { Text("← Volver", color = Ink) }
-    Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Black)
+    Text(title, fontFamily = Dosis, fontSize = 26.sp)
 }
 
-private val boardShape = Modifier.fillMaxWidth().aspectRatio(0.86f)
+/** Duración del cierre de la partida, en milisegundos. */
+private const val END_MS = 3000f
+
+/** Tablero más chico, para que la explicación entre en la misma pantalla. */
+private val smallBoard = Modifier.fillMaxWidth(0.8f)
 
 @Composable
 fun PlayScreen(
-    play: Play?, warning: Verdict?, warnings: Boolean, sound: Boolean,
+    play: Play?, warning: Verdict?, warnings: Boolean, music: Boolean, sound: Boolean,
     onMove: (Dir) -> Unit, onNew: () -> Unit, onProgress: () -> Unit, onReview: (Long) -> Unit,
-    onWarnings: () -> Unit, onSound: () -> Unit,
-) = Meadow {
+    onWarnings: () -> Unit, onMusic: () -> Unit, onSound: () -> Unit,
+) = BoxWithConstraints(Modifier.fillMaxSize()) {
     var confirm by remember(play?.game?.id) { mutableStateOf(false) }
-    Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
-        Chip("Aprender", onProgress)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Chip(if (sound) "Sonido sí" else "Sonido no", onSound)
-            Chip(if (confirm) "¿Abandonar?" else "Nueva") { if (confirm || play?.over == true) onNew() else confirm = true }
+    val boardWidth = minOf(maxWidth * 0.905f, maxHeight * 0.56f * BOARD_RATIO)
+    val boardTop = maxHeight * 0.19f
+    Scene(top = play?.board?.max() ?: 0)
+
+    Row(Modifier.fillMaxWidth().safeDrawingPadding().padding(horizontal = 4.dp), Arrangement.SpaceBetween) {
+        Column {
+            RoundButton(Icon.LEARN, "Aprender", onClick = onProgress)
+            RoundButton(Icon.RESTART, "Partida nueva") { if (play?.over == true) onNew() else confirm = true }
+        }
+        Column {
+            RoundButton(Icon.MUSIC, if (music) "Apagar música" else "Encender música", music, onMusic)
+            RoundButton(Icon.SOUND, if (sound) "Apagar sonido" else "Encender sonido", sound, onSound)
         }
     }
-    if (play == null) return@Meadow
-    Spacer(Modifier.height(16.dp))
-    // Como en el original, el puntaje recién aparece al terminar.
-    Box(Modifier.fillMaxWidth().height(64.dp), Alignment.Center) {
-        if (play.over) Text(
-            "RÉCORD ${numbers.format(play.highScore)}\nPUNTAJE ${numbers.format(play.game.score)}",
-            Modifier.clip(RoundedCornerShape(8.dp)).background(Color(0xE6FFFFFF)).padding(16.dp, 8.dp),
-            fontWeight = FontWeight.Black, textAlign = TextAlign.Center,
-        )
+    if (play == null) return@BoxWithConstraints
+    // Cierre como en el original: aviso, cartas grises, puntaje que cuenta y recién después los botones.
+    val end = remember(play.game.id) { Animatable(0f) }
+    LaunchedEffect(play.over) { if (play.over) end.animateTo(END_MS, tween(END_MS.toInt(), easing = LinearEasing)) }
+    val graded = play.over && end.value > 900
+    if (play.over) {
+        val counted = (play.game.score * ((end.value - 900) / 900).coerceIn(0f, 1f)).toInt()
+        Box(Modifier.align(Alignment.TopCenter).height(boardTop).padding(bottom = 12.dp), Alignment.BottomCenter) {
+            Column(
+                Modifier.background(Color(0xE6FFFFFF), RoundedCornerShape(5.dp)).padding(horizontal = 28.dp, vertical = 5.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Text("RÉCORD - ${numbers.format(play.highScore)}", fontFamily = Dosis, fontSize = 19.sp)
+                Text("PUNTAJE - ${numbers.format(counted)}", fontFamily = Dosis, fontSize = 19.sp)
+            }
+        }
     }
-    Spacer(Modifier.height(8.dp))
-    BoardView(play.board, boardShape, entry = play.entry, scores = play.over, onMove = if (play.over) null else onMove)
-    Spacer(Modifier.height(16.dp))
-    when {
-        play.over -> Panel {
-            Text("Sin movimientos", fontWeight = FontWeight.Black)
+    Column(Modifier.align(Alignment.TopCenter).padding(top = boardTop), horizontalAlignment = Alignment.CenterHorizontally) {
+        BoardView(play.board, Modifier.width(boardWidth), step = play.step, scores = graded, onMove = if (play.over) null else onMove)
+        Column(
+            Modifier.width(boardWidth).padding(top = 10.dp).verticalScroll(rememberScrollState()).navigationBarsPadding(),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            when {
+                play.over -> Text(
+                    "SIN MOVIMIENTOS",
+                    Modifier.padding(top = 24.dp).background(Color.White, RoundedCornerShape(10.dp)).padding(horizontal = 18.dp, vertical = 8.dp),
+                    fontFamily = Dosis, fontSize = 20.sp,
+                )
+                confirm -> Panel {
+                    Text("¿Abandonar esta partida? Queda guardada en el registro.")
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        TextButton(onNew) { Text("Empezar otra") }
+                        TextButton({ confirm = false }) { Text("Seguir jugando") }
+                    }
+                }
+                warning != null -> Panel {
+                    Text(
+                        "${warning.played.arrow} te cuesta un ${percent(warning.loss)} de lo que podías sumar. Mejor ${warning.best.arrow} ${warning.best.label}.",
+                        fontWeight = FontWeight.Bold, color = PlayedColor,
+                    )
+                    warning.detail?.let { Text(it) }
+                    TextButton(onWarnings) { Text("No avisar mientras juego") }
+                }
+                !warnings -> Chip("Avisarme los errores graves", onWarnings)
+            }
+        }
+    }
+    val shade = ((end.value - 2600) / (END_MS - 2600)).coerceIn(0f, 1f)
+    if (play.over && shade > 0) {
+        Column(
+            Modifier.fillMaxSize().graphicsLayer { alpha = shade }.background(Color(0xBF10160A)).pointerInput(Unit) {}.padding(horizontal = 48.dp),
+            Arrangement.spacedBy(14.dp, Alignment.CenterVertically), Alignment.CenterHorizontally,
+        ) {
+            Text("PUNTAJE - ${numbers.format(play.game.score)}", color = Color.White, fontFamily = Dosis, fontSize = 34.sp)
             Big("Ver mis errores") { onReview(play.game.id) }
-            Big("Jugar de nuevo", Color(0xFFD85555), onNew)
+            Big("Jugar de nuevo", Color(0xFFE95570), onNew)
         }
-        warning != null -> Panel {
-            Text(
-                "${warning.played.arrow} te cuesta un ${percent(warning.loss)} de lo que podías sumar. Mejor ${warning.best.arrow} ${warning.best.label}.",
-                fontWeight = FontWeight.Bold, color = PlayedColor,
-            )
-            warning.detail?.let { Text(it) }
-            TextButton(onWarnings) { Text("No avisar mientras juego") }
-        }
-        !warnings -> Chip("Avisarme los errores graves", onWarnings)
     }
 }
 
@@ -176,6 +253,13 @@ fun ProgressScreen(
                 Text("Lo primero para corregir", style = MaterialTheme.typography.labelLarge)
                 Text(main.reason.title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Black)
                 Text(main.reason.tip)
+            }
+            data.blindSpot?.let {
+                Panel {
+                    Text("La dirección que no estás viendo", style = MaterialTheme.typography.labelLarge)
+                    Text("${it.dir.arrow} ${it.dir.label}", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Black)
+                    Text("Era la mejor en ${it.errors} de tus ${it.total} errores, y la usás en el ${it.usage}% de tus jugadas. Antes de deslizar, probala mentalmente.")
+                }
             }
             if (data.pending > 0) Big("Practicar ${data.pending} errores tuyos", onClick = onPractice)
             Panel {
@@ -242,8 +326,8 @@ fun ReplayScreen(replay: Replay, onBack: () -> Unit, onSeek: (Int) -> Unit) = Me
     val move = replay.move
     val errors = replay.moves.indices.filter { replay.moves[it].severity != Severity.GOOD }
     Header("${numbers.format(replay.game.score)} puntos", onBack)
-    Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        BoardView(Rules.decode(move.board), boardShape, played = move.dir, best = move.best)
+    Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        BoardView(Rules.decode(move.board), smallBoard, played = move.dir, best = move.best)
         Panel {
             Text("Jugada ${move.number} de ${replay.moves.size}", style = MaterialTheme.typography.labelLarge)
             if (move.best == null) Text("Todavía sin analizar") else Explanation(move.dir, move.best, move.loss, move.severity, move.reason, move.detail)
@@ -272,11 +356,11 @@ fun PracticeScreen(practice: Practice, onBack: () -> Unit, onAnswer: (Dir) -> Un
         }
         return@Meadow
     }
-    Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         val verdict = practice.verdict
         val board = remember(move.id) { Rules.decode(move.board) }
         BoardView(
-            board, boardShape, played = verdict?.played, best = verdict?.best,
+            board, smallBoard, played = verdict?.played, best = verdict?.best,
             onMove = if (verdict == null) onAnswer else null,
         )
         Panel {
