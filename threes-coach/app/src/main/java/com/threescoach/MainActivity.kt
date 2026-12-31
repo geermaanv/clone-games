@@ -19,16 +19,16 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         val bars = SystemBarStyle.light(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT)
         enableEdgeToEdge(bars, bars)
-        audio.setMusicEnabled(false)
         audio.start()
         setContent {
             CoachTheme {
                 audio.setSfxMuted(!vm.sound)
+                audio.setMusicEnabled(vm.music)
                 BackHandler(vm.screen != Screen.Play) { vm.back() }
                 when (vm.screen) {
                     Screen.Play -> PlayScreen(
-                        vm.play, vm.warning, vm.warnings, vm.sound, ::move, vm::newGame, vm::openProgress, vm::openReplay,
-                        vm::toggleWarnings, vm::toggleSound,
+                        vm.play, vm.warning, vm.warnings, vm.music, vm.sound, ::move, vm::newGame, vm::openProgress, vm::openReplay,
+                        vm::toggleWarnings, vm::toggleMusic, vm::toggleSound,
                     )
                     Screen.Progress -> vm.progress?.let {
                         ProgressScreen(it, vm.message, vm::back, vm::openPractice, vm::openReplay) { exporter.launch("threes-coach.csv") }

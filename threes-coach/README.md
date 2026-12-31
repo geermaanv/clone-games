@@ -14,11 +14,17 @@ que registra cada jugada y muestra qué errores te cuestan más.
 
 ## Reglas
 
-Vistas en las capturas publicadas: tablero 4×4, sin aviso de la próxima carta, 3 puntos por un 3, 9 por un 6, 27 por
-un 12 y así, y puntaje visible recién al final. Confirmado por quien lo juega: empieza solo con un 1 y un 2.
+Reconstruidas cuadro por cuadro de un video de una partida real. Las 65 jugadas que se pudieron leer completas están en
+`app/src/test/resources/video.csv` y la prueba `replaysOriginalGame` las reproduce.
 
-Supuestas, sin confirmar contra el juego original: mazo de 12 (cuatro 1, cuatro 2, cuatro 3),
-carta especial 1 de cada 21 veces con un 48 o más en el tablero, y entrada por el lado opuesto en una línea que se movió.
+- Empieza solo con un 1 y un 2. No muestra la próxima carta y el puntaje aparece recién al final.
+- Las cartas se deslizan hasta la pared o hasta chocar con otra.
+- 1 + 2 = 3; desde 3, se unen las iguales. Cada carta se une como mucho una vez por jugada: 3 3 6 da 6 6.
+- La carta nueva entra por el borde opuesto, en cualquier fila o columna con lugar, se haya movido o no.
+- **Deslizar cuenta aunque nada se mueva:** igual entra una carta. La partida termina con el tablero lleno y sin uniones.
+- Un 3 vale 3 puntos, un 6 vale 9, un 12 vale 27 y así. Los 1 y 2 no suman.
+
+Estimado: en las 70 cartas del video entraron 32 unos, 28 doses y 10 treses, y ninguna mayor. La app usa 3/7, 3/7 y 1/7.
 
 ## Cómo juzga una jugada
 

@@ -9,16 +9,23 @@ enum class Dir(val dx: Int, val dy: Int, val label: String, val arrow: String, v
     DOWN(0, 1, "abajo", "↓", "por arriba"),
 }
 
-/**
- * Resultado de deslizar, antes de que entre la carta nueva. `lines` marca las filas o columnas que se movieron
- * y `merged` es el rango más alto que se formó (0 si no hubo uniones).
- */
-class Slide(val board: IntArray, val lines: Int, val moving: Set<Int>, val merged: Int) {
-    val possible get() = lines != 0
+/** Resultado de deslizar, antes de que entre la carta nueva. */
+class Slide(
+    val board: IntArray,
+    /** Filas o columnas con lugar en el borde opuesto, por donde puede entrar la carta nueva. */
+    val open: Int,
+    /** Casilla a la que va cada carta; -1 en las vacías. */
+    val target: IntArray,
+    /** Casillas donde se unieron dos cartas. */
+    val merges: List<Int>,
+) {
+    /** La carta nueva entra aunque nada se mueva: solo es imposible si no hay lugar por ese lado. */
+    val possible get() = open != 0
+    val moved get() = target.indices.any { target[it] >= 0 && target[it] != it }
 }
 
 /**
- * Reglas del Threes de Odd Nugget Studio: tablero 4×4 y sin aviso de la próxima carta.
+ * Reglas del Threes de Odd Nugget Studio, reconstruidas de un video de una partida (ver README).
  * Un tablero son 16 rangos: 0 vacío, 1, 2, 3 = carta 3, 4 = 6, 5 = 12, ... 14 = 6144.
  */
 object Rules {
@@ -46,31 +53,32 @@ object Rules {
     fun score(board: IntArray): Int = board.sumOf { points[it] }
     fun fits(a: Int, b: Int) = (a in 1..2 && b in 1..2 && a != b) || (a in 3..13 && a == b)
 
+    /** Cada carta va hasta la pared o hasta chocar, y se une como mucho una vez por jugada. */
     fun slide(board: IntArray, dir: Dir): Slide {
-        val out = board.copyOf()
-        var lines = 0
-        var merged = 0
-        val moving = HashSet<Int>()
+        val out = IntArray(16)
+        val target = IntArray(16) { -1 }
+        val merges = ArrayList<Int>()
+        var open = 0
         for (line in 0 until 4) {
             val c = cells[dir.ordinal][line]
-            for (i in 0 until 3) {
-                val a = out[c[i]]
-                val b = out[c[i + 1]]
-                if (b == 0) continue
-                if (a == 0) {
-                    out[c[i]] = b
-                } else if (fits(a, b)) {
-                    out[c[i]] = if (a < 3) 3 else a + 1
-                    merged = maxOf(merged, out[c[i]])
+            var count = 0
+            var fresh = false
+            for (cell in c) {
+                val v = board[cell]
+                if (v == 0) continue
+                if (count > 0 && !fresh && fits(out[c[count - 1]], v)) {
+                    out[c[count - 1]] = if (v < 3) 3 else v + 1
+                    merges += c[count - 1]
+                    fresh = true
                 } else {
-                    continue
+                    out[c[count++]] = v
+                    fresh = false
                 }
-                out[c[i + 1]] = 0
-                lines = lines or (1 shl line)
-                moving += c[i + 1]
+                target[cell] = c[count - 1]
             }
+            if (count < 4) open = open or (1 shl line)
         }
-        return Slide(out, lines, moving, merged)
+        return Slide(out, open, target, merges)
     }
 
     fun over(board: IntArray) = Dir.entries.none { slide(board, it).possible }
@@ -82,19 +90,9 @@ object Rules {
     }
 }
 
-/** Mazo de 12 cartas (cuatro 1, cuatro 2, cuatro 3) y, con 48 o más en juego, 1 de cada 21 es especial. */
-class Deck(cards: List<Int> = emptyList(), private val random: Random = Random.Default) {
-    private val cards = ArrayDeque(cards)
-
-    fun next(board: IntArray): Int {
-        val top = board.max()
-        return if (top >= 7 && random.nextInt(21) == 0) 4 + random.nextInt(top - 6) else draw()
-    }
-
-    private fun draw(): Int {
-        if (cards.isEmpty()) cards += listOf(1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3).shuffled(random)
-        return cards.removeFirst()
-    }
+/** Reparte las cartas. En las 70 del video entraron 32 unos, 28 doses y 10 treses, y ninguna mayor. */
+class Dealer(private val random: Random = Random.Default) {
+    fun next(): Int = if (random.nextInt(7) == 0) 3 else 1 + random.nextInt(2)
 
     /** La partida empieza solo con un 1 y un 2, en casillas al azar. */
     fun deal(): IntArray = IntArray(16).also { board ->
@@ -103,13 +101,12 @@ class Deck(cards: List<Int> = emptyList(), private val random: Random = Random.D
         board[two] = 2
     }
 
-    /** Casilla donde entra la carta: el borde opuesto de una de las líneas que se movieron. */
+    /** Casilla donde entra la carta: el borde opuesto de cualquier línea con lugar, se haya movido o no. */
     fun entry(slide: Slide, dir: Dir): Int =
-        Rules.cells[dir.ordinal][(0 until 4).filter { slide.lines shr it and 1 == 1 }.random(random)][3]
-
-    override fun toString() = cards.joinToString("")
+        Rules.cells[dir.ordinal][(0 until 4).filter { slide.open shr it and 1 == 1 }.random(random)][3]
 
     companion object {
-        fun parse(text: String, random: Random = Random.Default) = Deck(text.map { it.digitToInt() }, random)
+        /** Probabilidad de cada carta, en séptimos. */
+        val WEIGHTS = intArrayOf(0, 3, 3, 1)
     }
 }

@@ -20,7 +20,7 @@ static float after(const Board& s, int d, int m, int depth) {
     float q = 0; int k = 0;
     for (int l = 0; l < 4; l++) if (m >> l & 1) for (int h = 1; h <= 3; h++) {
         Board t = s; t[cells[d][l][3]] = h;
-        q += SCORE[h] + (depth ? bestFrom(t, depth - 1) : net.value(t)); k++;
+        q += CHANCE[h] * (SCORE[h] + (depth ? bestFrom(t, depth - 1) : net.value(t))); k += h == 3;
     }
     return q / k;
 }
@@ -107,7 +107,7 @@ int main(int argc, char** argv) {
             for (int i; (i = todo++) < (int)sel.size();) {
                 double sum[2] = {0, 0}; const int N = 220;
                 for (int side = 0; side < 2; side++) for (int r = 0; r < N; r++) {
-                    h.deck.clear(); h.b = sel[i].b; h.play(side ? sel[i].d : sel[i].best);
+                    h.b = sel[i].b; h.play(side ? sel[i].d : sel[i].best);
                     for (int d; (d = h.best()) >= 0;) h.play(d);
                     sum[side] += score(h.b);
                 }

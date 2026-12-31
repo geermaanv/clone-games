@@ -66,7 +66,7 @@ enum class Reason(val title: String, val tip: String) {
     PAIRS("No preparás la próxima unión", "Mirá qué queda pegado después de deslizar. Buscá que los 1 queden junto a los 2 y las cartas iguales, juntas."),
     CORNER("Sacás la carta más alta de la esquina", "Elegí una esquina para tu carta más alta y evitá las direcciones que la mueven. Ordená las demás de mayor a menor alrededor."),
     EXITS("Te quedás sin salidas", "Con el tablero casi lleno, evitá jugadas que te dejen una sola dirección posible."),
-    ENTRY("Dejás entrar la carta junto a las grandes", "La carta nueva entra por el lado opuesto al que deslizás, en una línea que se movió. Evitá que caiga al lado de tus cartas de 12 o más."),
+    ENTRY("Dejás entrar la carta junto a las grandes", "La carta nueva entra por el lado opuesto al que deslizás, en cualquier línea con lugar. Evitá que caiga al lado de tus cartas de 12 o más."),
     LOOKAHEAD("No mirás la jugada siguiente", "A simple vista parecían iguales. Antes de deslizar, imaginá tu próxima jugada si entra un 1, un 2 o un 3."),
 }
 
@@ -117,19 +117,20 @@ class Coach(private val evaluator: Evaluator) {
 
     private fun after(slide: Slide, dir: Dir, depth: Int): Float {
         var total = 0f
-        var count = 0
+        var weight = 0
         val board = slide.board
         for (line in 0 until 4) {
-            if (slide.lines shr line and 1 == 0) continue
+            if (slide.open shr line and 1 == 0) continue
             val cell = Rules.cells[dir.ordinal][line][3]
             for (card in 1..3) {
                 board[cell] = card
-                total += Rules.points(card) + if (depth == 0) evaluator.value(board) else bestFrom(board, depth - 1)
-                count++
+                val value = Rules.points(card) + if (depth == 0) evaluator.value(board) else bestFrom(board, depth - 1)
+                total += value * Dealer.WEIGHTS[card]
+                weight += Dealer.WEIGHTS[card]
             }
             board[cell] = 0
         }
-        return total / count
+        return total / weight
     }
 
     private fun bestFrom(board: IntArray, depth: Int): Float = Dir.entries.maxOf { dir ->
@@ -145,7 +146,7 @@ class Coach(private val evaluator: Evaluator) {
             private set
         val exits = Dir.entries.count { Rules.slide(b, it).possible }
         /** Cartas de 12 o más vecinas a la nueva, en promedio entre las casillas por donde puede entrar. */
-        val crowding = (0 until 4).filter { slide.lines shr it and 1 == 1 }.map { line ->
+        val crowding = (0 until 4).filter { slide.open shr it and 1 == 1 }.map { line ->
             neighbors(b, Rules.cells[dir.ordinal][line][3]).count { it >= 5 }
         }.average().toFloat()
         val top = b.max()

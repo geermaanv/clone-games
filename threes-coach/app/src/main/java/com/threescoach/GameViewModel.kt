@@ -22,11 +22,11 @@ sealed interface Screen {
     data object Practice : Screen
 }
 
-/** Carta que acaba de entrar, para animarla. `serial` distingue dos entradas iguales seguidas. */
-data class Entry(val cell: Int, val dir: Dir, val serial: Int)
+/** Última jugada, para animarla desde el tablero `before`. `serial` distingue dos iguales seguidas. */
+class Step(val before: IntArray, val dir: Dir, val cell: Int, val serial: Int)
 
 data class Play(
-    val game: Game, val board: IntArray, val entry: Entry? = null, val over: Boolean = false, val highScore: Int = 0,
+    val game: Game, val board: IntArray, val step: Step? = null, val over: Boolean = false, val highScore: Int = 0,
 )
 
 data class Replay(val game: Game, val moves: List<Move>, val index: Int) {
@@ -58,6 +58,8 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         private set
     var sound by mutableStateOf(prefs.getBoolean("sound", true))
         private set
+    var music by mutableStateOf(prefs.getBoolean("music", false))
+        private set
     var progress by mutableStateOf<Progress?>(null)
         private set
     var replay by mutableStateOf<Replay?>(null)
@@ -66,7 +68,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         private set
     var message by mutableStateOf<String?>(null)
 
-    private var deck = Deck()
+    private val dealer = Dealer()
     private var serial = 0
 
     init {
@@ -75,7 +77,6 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
             val high = store.highScore()
             withContext(Dispatchers.Main) {
                 if (open != null) {
-                    deck = Deck.parse(open.deck)
                     play = Play(open, Rules.decode(open.board), highScore = high)
                 }
             }
@@ -88,12 +89,10 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     private fun launchWork(block: suspend CoroutineScope.() -> Unit) = viewModelScope.launch(worker, block = block)
 
     private suspend fun startGame() {
-        val fresh = Deck()
-        val board = fresh.deal()
-        val game = store.newGame(board, fresh, System.currentTimeMillis())
+        val board = dealer.deal()
+        val game = store.newGame(board, System.currentTimeMillis())
         val high = store.highScore()
         withContext(Dispatchers.Main) {
-            deck = fresh
             warning = null
             play = Play(game, board, highScore = high)
             screen = Screen.Play
@@ -109,24 +108,23 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** Devuelve el rango más alto que se formó, 0 si solo se deslizó, o null si no se podía. */
+    /** Devuelve el rango más alto que se formó, 0 si no hubo uniones, o null si no se podía. */
     fun move(dir: Dir): Int? {
         val now = play ?: return null
         val slide = Rules.slide(now.board, dir)
         if (now.over || !slide.possible) return null
-        val card = deck.next(now.board)
-        val cell = deck.entry(slide, dir)
+        val card = dealer.next()
+        val cell = dealer.entry(slide, dir)
         val board = slide.board.copyOf().also { it[cell] = card }
         val number = now.game.moves + 1
         val over = Rules.over(board)
-        val deckText = deck.toString()
         warning = null
         play = now.copy(
             game = now.game.copy(moves = number, score = Rules.score(board)), board = board,
-            entry = Entry(cell, dir, ++serial), over = over, highScore = maxOf(now.highScore, Rules.score(board)),
+            step = Step(now.board, dir, cell, ++serial), over = over, highScore = maxOf(now.highScore, Rules.score(board)),
         )
         launchWork {
-            val id = store.addMove(now.game.id, number, now.board, dir, cell, card, board, deckText)
+            val id = store.addMove(now.game.id, number, now.board, dir, cell, card, board)
             val verdict = coach.judge(now.board, dir)
             store.saveVerdict(id, verdict)
             if (warnings && verdict.severity == Severity.BLUNDER) withContext(Dispatchers.Main) {
@@ -134,7 +132,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
                 if (play?.game?.id == now.game.id && play?.game?.moves == number) warning = verdict
             }
         }
-        return slide.merged
+        return slide.merges.maxOfOrNull { slide.board[it] } ?: 0
     }
 
     fun toggleWarnings() {
@@ -146,6 +144,11 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     fun toggleSound() {
         sound = !sound
         prefs.edit().putBoolean("sound", sound).apply()
+    }
+
+    fun toggleMusic() {
+        music = !music
+        prefs.edit().putBoolean("music", music).apply()
     }
 
     fun back() {

@@ -22,26 +22,29 @@ typedef array<uint8_t, 16> Board;
 static const int CAP = 12; // rangos 11+ comparten entrada: 768 en adelante
 static int cells[4][4][4]; // dir, línea, posición desde la pared
 static float SCORE[16];
+static const float CHANCE[4] = {0, 3 / 7.f, 3 / 7.f, 1 / 7.f}; // frecuencia vista: 32 unos, 28 doses y 10 treses en 70 cartas
 
 static inline bool fits(int a, int b) { return (a + b == 3 && a && b) || (a >= 3 && a == b); }
 static inline int joined(int a, int b) { return a < 3 ? 3 : min(a + 1, 14); }
 
+// Cada carta va hasta la pared o hasta chocar y se une como mucho una vez por jugada. Devuelve las líneas con
+// lugar en el borde opuesto, por donde puede entrar la carta nueva. Entra aunque nada se haya movido, así que
+// la dirección es imposible solo si devuelve 0.
 static int slide(const Board& b, int dir, Board& out) {
-    out = b;
-    int moved = 0;
+    int open = 0;
     for (int l = 0; l < 4; l++) {
         const int* c = cells[dir][l];
-        for (int i = 0; i < 3; i++) {
-            int a = out[c[i]], n = out[c[i + 1]];
-            if (!n) continue;
-            if (!a) out[c[i]] = n;
-            else if (fits(a, n)) out[c[i]] = joined(a, n);
-            else continue;
-            out[c[i + 1]] = 0;
-            moved |= 1 << l;
+        int row[4] = {}, n = 0; bool fresh = false;
+        for (int i = 0; i < 4; i++) {
+            int v = b[c[i]];
+            if (!v) continue;
+            if (n && !fresh && fits(row[n - 1], v)) { row[n - 1] = joined(row[n - 1], v); fresh = true; }
+            else { row[n++] = v; fresh = false; }
         }
+        for (int i = 0; i < 4; i++) out[c[i]] = row[i];
+        if (n < 4) open |= 1 << l;
     }
-    return moved;
+    return open;
 }
 static float score(const Board& b) { float s = 0; for (int v : b) s += SCORE[v]; return s; }
 
@@ -96,19 +99,10 @@ static Net net;
 struct Game {
     mt19937_64 rng;
     Board b;
-    vector<int> deck;
     int pick(int n) { return rng() % n; }
-    int draw() {
-        if (deck.empty()) { deck = {1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3}; shuffle(deck.begin(), deck.end(), rng); }
-        int v = deck.back(); deck.pop_back(); return v;
-    }
-    int next() {
-        int top = *max_element(b.begin(), b.end());
-        if (top >= 7 && pick(21) == 0) return 4 + pick(top - 6); // de 6 a máxima/8
-        return draw();
-    }
+    int draw() { int x = pick(7); return x == 6 ? 3 : 1 + x % 2; }
     void start() {
-        deck.clear(); b.fill(0);
+        b.fill(0);
         vector<int> pos(16);
         for (int i = 0; i < 16; i++) pos[i] = i;
         shuffle(pos.begin(), pos.end(), rng);
@@ -122,8 +116,8 @@ struct Game {
             float q = 0; int k = 0;
             for (int l = 0; l < 4; l++) if (m >> l & 1) {
                 Board t = s;
-                for (int h = 1; h <= 3; h++) { t[cells[d][l][3]] = h; q += SCORE[h] + net.value(t); }
-                k += 3;
+                for (int h = 1; h <= 3; h++) { t[cells[d][l][3]] = h; q += CHANCE[h] * (SCORE[h] + net.value(t)); }
+                k++;
             }
             q = q / k + score(s);
             if (q > top) { top = q; choice = d; }
@@ -131,7 +125,7 @@ struct Game {
         return choice;
     }
     void play(int d) {
-        int card = next();
+        int card = draw();
         Board s; int m = slide(b, d, s);
         int lines[4], k = 0;
         for (int l = 0; l < 4; l++) if (m >> l & 1) lines[k++] = l;
