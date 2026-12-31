@@ -34,8 +34,8 @@ class RulesTest {
     fun deckDealsBalancedCardsAndEntersOnMovedLines() {
         val deck = Deck(random = Random(1))
         val start = deck.deal()
-        assertEquals(9, start.count { it > 0 })
-        val firstTwelve = start.filter { it > 0 } + List(3) { deck.next(start) }
+        assertEquals(listOf(1, 2), start.filter { it > 0 }.sorted())
+        val firstTwelve = List(12) { deck.next(start) }
         assertEquals(mapOf(1 to 4, 2 to 4, 3 to 4), firstTwelve.groupingBy { it }.eachCount())
         assertEquals("", deck.toString())
 

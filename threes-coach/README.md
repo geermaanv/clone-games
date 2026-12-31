@@ -15,9 +15,9 @@ que registra cada jugada y muestra qué errores te cuestan más.
 ## Reglas
 
 Vistas en las capturas publicadas: tablero 4×4, sin aviso de la próxima carta, 3 puntos por un 3, 9 por un 6, 27 por
-un 12 y así, y puntaje visible recién al final.
+un 12 y así, y puntaje visible recién al final. Confirmado por quien lo juega: empieza solo con un 1 y un 2.
 
-Supuestas, sin confirmar contra el juego original: 9 cartas iniciales, mazo de 12 (cuatro 1, cuatro 2, cuatro 3),
+Supuestas, sin confirmar contra el juego original: mazo de 12 (cuatro 1, cuatro 2, cuatro 3),
 carta especial 1 de cada 21 veces con un 48 o más en el tablero, y entrada por el lado opuesto en una línea que se movió.
 
 ## Cómo juzga una jugada
@@ -47,13 +47,13 @@ El motivo de cada error es una heurística: elige el rasgo del tablero que más 
 
 | Estrategia | Mediana de puntos |
 |---|---|
-| Al azar | 225 |
-| Solo unir lo más posible | 432 |
-| Todas las reglas | 2.625 |
-| Todas, sin dejar uniones listas | 543 |
-| Todas, sin unir | 600 |
-| Todas, sin cuidar la entrada de la carta nueva | 1.437 |
-| Todas, sin esquina | 1.458 |
+| Al azar | 228 |
+| Solo unir lo más posible | 429 |
+| Todas las reglas | 2.577 |
+| Todas, sin dejar uniones listas | 534 |
+| Todas, sin unir | 573 |
+| Todas, sin cuidar la entrada de la carta nueva | 1.308 |
+| Todas, sin esquina | 1.341 |
 
 ## Compilar y probar
 

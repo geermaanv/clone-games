@@ -96,8 +96,11 @@ class Deck(cards: List<Int> = emptyList(), private val random: Random = Random.D
         return cards.removeFirst()
     }
 
+    /** La partida empieza solo con un 1 y un 2, en casillas al azar. */
     fun deal(): IntArray = IntArray(16).also { board ->
-        (0 until 16).shuffled(random).take(9).forEach { board[it] = draw() }
+        val (one, two) = (0 until 16).shuffled(random)
+        board[one] = 1
+        board[two] = 2
     }
 
     /** Casilla donde entra la carta: el borde opuesto de una de las líneas que se movieron. */

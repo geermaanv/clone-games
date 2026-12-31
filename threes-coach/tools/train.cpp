@@ -112,7 +112,7 @@ struct Game {
         vector<int> pos(16);
         for (int i = 0; i < 16; i++) pos[i] = i;
         shuffle(pos.begin(), pos.end(), rng);
-        for (int i = 0; i < 9; i++) b[pos[i]] = draw();
+        b[pos[0]] = 1; b[pos[1]] = 2; // la partida empieza solo con un 1 y un 2
     }
     int best() {
         int choice = -1; float top = -1e30f;
