@@ -98,9 +98,12 @@ class Verdict(
 
 class Coach(private val evaluator: Evaluator) {
     /** Mira la jugada, la carta que puede entrar y la mejor respuesta. */
-    fun values(board: IntArray): List<Float?> = Dir.entries.map { dir ->
-        val slide = Rules.slide(board, dir)
-        if (!slide.possible) null else gain(board, slide) + after(slide, dir, 1)
+    fun values(board: IntArray): List<Float?> {
+        val cards = Dealer.weights(board)
+        return Dir.entries.map { dir ->
+            val slide = Rules.slide(board, dir)
+            if (!slide.possible) null else gain(board, slide) + after(slide, dir, cards, 1)
+        }
     }
 
     fun judge(board: IntArray, played: Dir): Verdict {
@@ -115,7 +118,7 @@ class Coach(private val evaluator: Evaluator) {
 
     private fun gain(before: IntArray, slide: Slide) = (Rules.score(slide.board) - Rules.score(before)).toFloat()
 
-    private fun after(slide: Slide, dir: Dir, depth: Int): Float {
+    private fun after(slide: Slide, dir: Dir, cards: IntArray, depth: Int): Float {
         var total = 0f
         var weight = 0
         val board = slide.board
@@ -123,19 +126,23 @@ class Coach(private val evaluator: Evaluator) {
             if (slide.open shr line and 1 == 0) continue
             val cell = Rules.cells[dir.ordinal][line][3]
             for (card in 1..3) {
+                if (cards[card] == 0) continue
                 board[cell] = card
                 val value = Rules.points(card) + if (depth == 0) evaluator.value(board) else bestFrom(board, depth - 1)
-                total += value * Dealer.WEIGHTS[card]
-                weight += Dealer.WEIGHTS[card]
+                total += value * cards[card]
+                weight += cards[card]
             }
             board[cell] = 0
         }
         return total / weight
     }
 
-    private fun bestFrom(board: IntArray, depth: Int): Float = Dir.entries.maxOf { dir ->
-        val slide = Rules.slide(board, dir)
-        if (slide.possible) gain(board, slide) + after(slide, dir, depth) else 0f
+    private fun bestFrom(board: IntArray, depth: Int): Float {
+        val cards = Dealer.weights(board)
+        return Dir.entries.maxOf { dir ->
+            val slide = Rules.slide(board, dir)
+            if (slide.possible) gain(board, slide) + after(slide, dir, cards, depth) else 0f
+        }
     }
 
     private class Features(before: IntArray, dir: Dir) {

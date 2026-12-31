@@ -22,7 +22,16 @@ typedef array<uint8_t, 16> Board;
 static const int CAP = 12; // rangos 11+ comparten entrada: 768 en adelante
 static int cells[4][4][4]; // dir, línea, posición desde la pared
 static float SCORE[16];
-static const float CHANCE[4] = {0, 3 / 7.f, 3 / 7.f, 1 / 7.f}; // frecuencia vista: 66 unos, 65 doses y 24 treses en 155 cartas
+// El juego repone lo que falta: el peso de cada carta es su tope menos las que hay antes de deslizar.
+// Ajustado con 150 jugadas de dos videos; ver README.
+static const int LIMIT[4] = {0, 4, 5, 4};
+static void chances(const Board& b, float* p) {
+    int n[4] = {}; for (int v : b) if (v < 4) n[v]++;
+    float sum = 0;
+    for (int h = 1; h <= 3; h++) sum += p[h] = max(LIMIT[h] - n[h], 0);
+    if (sum == 0) for (int h = 1; h <= 3; h++) sum += p[h] = LIMIT[h];
+    for (int h = 1; h <= 3; h++) p[h] /= sum;
+}
 
 static inline bool fits(int a, int b) { return (a + b == 3 && a && b) || (a >= 3 && a == b); }
 static inline int joined(int a, int b) { return a < 3 ? 3 : min(a + 1, 14); }
@@ -100,7 +109,12 @@ struct Game {
     mt19937_64 rng;
     Board b;
     int pick(int n) { return rng() % n; }
-    int draw() { int x = pick(7); return x == 6 ? 3 : 1 + x % 2; }
+    int draw() {
+        float p[4]; chances(b, p);
+        float x = (rng() >> 40) / float(1 << 24);
+        for (int h = 1; h < 3; h++) if ((x -= p[h]) < 0) return h;
+        return p[3] > 0 ? 3 : p[2] > 0 ? 2 : 1;
+    }
     void start() {
         b.fill(0);
         vector<int> pos(16);
@@ -109,14 +123,14 @@ struct Game {
         b[pos[0]] = 1; b[pos[1]] = 2; // la partida empieza solo con un 1 y un 2
     }
     int best() {
-        int choice = -1; float top = -1e30f;
+        int choice = -1; float top = -1e30f, chance[4]; chances(b, chance);
         for (int d = 0; d < 4; d++) {
             Board s; int m = slide(b, d, s);
             if (!m) continue;
             float q = 0; int k = 0;
             for (int l = 0; l < 4; l++) if (m >> l & 1) {
                 Board t = s;
-                for (int h = 1; h <= 3; h++) { t[cells[d][l][3]] = h; q += CHANCE[h] * (SCORE[h] + net.value(t)); }
+                for (int h = 1; h <= 3; h++) { if (chance[h] == 0) continue; t[cells[d][l][3]] = h; q += chance[h] * (SCORE[h] + net.value(t)); }
                 k++;
             }
             q = q / k + score(s);

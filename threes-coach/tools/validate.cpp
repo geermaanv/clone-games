@@ -8,20 +8,22 @@
 #include "train.cpp"
 #undef main
 
-static float after(const Board& s, int d, int m, int depth);
+static float after(const Board& s, int d, int m, int depth, const float* chance);
 static float bestFrom(const Board& b, int depth) {
-    float top = -1;
+    float top = -1, chance[4]; chances(b, chance);
     for (int d = 0; d < 4; d++) {
         Board s; int m = slide(b, d, s);
-        if (m) top = max(top, score(s) - score(b) + after(s, d, m, depth));
+        if (m) top = max(top, score(s) - score(b) + after(s, d, m, depth, chance));
     }
     return max(top, 0.f);
 }
-static float after(const Board& s, int d, int m, int depth) {
+static float after(const Board& s, int d, int m, int depth, const float* chance) {
     float q = 0; int k = 0;
     for (int l = 0; l < 4; l++) if (m >> l & 1) for (int h = 1; h <= 3; h++) {
+        k += h == 3;
+        if (chance[h] == 0) continue;
         Board t = s; t[cells[d][l][3]] = h;
-        q += CHANCE[h] * (SCORE[h] + (depth ? bestFrom(t, depth - 1) : net.value(t))); k += h == 3;
+        q += chance[h] * (SCORE[h] + (depth ? bestFrom(t, depth - 1) : net.value(t)));
     }
     return q / k;
 }
@@ -78,11 +80,11 @@ int main(int argc, char** argv) {
         g.start();
         while (true) { // principiante: la mayoría de las veces busca más espacio, a veces cualquiera
             Case c; c.b = g.b; float top = -1; int pickd = -1; double want = -1e9;
-            bool random = g.pick(4) == 0;
+            bool random = g.pick(4) == 0; float chance[4]; chances(g.b, chance);
             for (int d = 0; d < 4; d++) {
                 Board s; int m = slide(g.b, d, s); c.q[d] = -1;
                 if (!m) continue;
-                c.q[d] = score(s) - score(g.b) + after(s, d, m, 1);
+                c.q[d] = score(s) - score(g.b) + after(s, d, m, 1, chance);
                 if (c.q[d] > top) { top = c.q[d]; c.best = d; }
                 int e = 0; for (int v : s) e += !v;
                 double w = (random ? 0 : e * 10) + g.pick(1000) / 1000.0;

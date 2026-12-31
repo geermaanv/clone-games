@@ -25,7 +25,14 @@ Reconstruidas cuadro por cuadro de dos videos de partidas reales. Las 150 jugada
 - **Deslizar cuenta aunque nada se mueva:** igual entra una carta. La partida termina con el tablero lleno y sin uniones.
 - Un 3 vale 3 puntos, un 6 vale 9, un 12 vale 27 y así. Los 1 y 2 no suman.
 
-Estimado: en las 155 cartas de los videos entraron 66 unos, 65 doses y 24 treses, y ninguna mayor. La app usa 3/7, 3/7 y 1/7.
+### Reparto de cartas
+
+El fabricante no lo documenta. En los videos el juego repone lo que falta: el peso de cada carta es un tope menos las
+que ya hay en el tablero antes de deslizar. Los topes que mejor ajustan son 4 para el 1, 5 para el 2 y 4 para el 3.
+
+- Con 4 o más treses en el tablero no entró ningún 3 en 52 jugadas; con cuatro 1, ningún 1 en 10.
+- Entraron 63 unos, 63 doses y 24 treses; el modelo espera 57,7, 63,1 y 29,2.
+- Nunca entró una carta mayor que 3, con hasta un 96 en el tablero. Más allá de 96 no hay datos.
 
 ## Cómo juzga una jugada
 
